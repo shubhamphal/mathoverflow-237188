@@ -1,0 +1,1692 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[expansion=false]{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\raggedbottom
+\numberwithin{equation}{section}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{mainthm}{Theorem}
+\newtheorem*{mainthm*}{Main Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+
+\newcommand{\lu}{\textunderscore\allowbreak}
+\newcommand{\leandecl}[2]{\textup{\texttt{#1}} \textup{(line~#2)}}
+\DeclareMathOperator{\otp}{otp}
+\DeclareMathOperator{\rk}{rk}
+\DeclareMathOperator{\SCC}{SCC}
+\DeclareMathOperator{\Av}{Av}
+\DeclareMathOperator{\alphset}{alph}
+\DeclareMathOperator{\wt}{wt}
+\DeclareMathOperator{\enc}{enc}
+\DeclareMathOperator{\repr}{repr}
+\DeclareMathOperator{\NF}{NF}
+\DeclareMathOperator{\ONote}{ONote}
+\DeclareMathOperator{\eval}{eval}
+\DeclareMathOperator{\subop}{sub}
+\DeclareMathOperator{\peel}{peel}
+\DeclareMathOperator{\succop}{succ}
+
+\title[Computing the Subword Ordinal of a Rational Language]{Computing the Subword Ordinal of a Rational Language}
+
+\author{Shubham Milind Phal}
+\author{Gemini (Google DeepMind)}
+
+\subjclass[2020]{Primary 03D05, 06A07, 68Q45; Secondary 03E10, 05A05}
+\keywords{Rational languages, finite automata, scattered subword ordering,
+Higman's lemma, well-partial-orders, de Jongh--Parikh maximal order type,
+Hessenberg natural sum, Cantor normal form, simple word products,
+subword-avoiding languages, language growth}
+
+\begin{document}
+
+\begin{abstract}
+Let $\Sigma$ be a finite alphabet and let $\preceq$ denote the scattered
+subword (subsequence) partial order on the free monoid $\Sigma^*$. By Higman's
+lemma, $(L, \preceq)$ is a well-partial-order for every subset
+$L \subseteq \Sigma^*$, and by a theorem of de Jongh and Parikh the supremum
+$o(L)$ of the order types of all well-ordered linear extensions of
+$(L, \preceq)$ is attained and satisfies
+$o(L) \le o(\Sigma^*) = \omega^{\omega^{|\Sigma| - 1}}$ when $|\Sigma| \ge 1$
+(with $o(\emptyset) = 0$ and $o(\{\varepsilon\}) = 1$). We construct a total
+primitive recursive---hence Turing-computable---algorithm that takes any finite
+deterministic or nondeterministic automaton, regular expression, or recognizing
+morphism to a finite monoid for a rational language $L \subseteq \Sigma^*$ and
+returns the exact two-level base-$\omega$ Cantor normal form of $o(L)$. The
+evaluation proceeds in three structural stages: (i) for every nontrivial
+strongly connected component $K$ of a finite automaton and any states
+$p, p' \in K$, the transition language $L_{p, p'}(K)$ has subword ordinal
+$\omega^{\omega^{\rk(K) - 1}}$, where $\rk(K) \in \{1, \ldots, |\Sigma|\}$ is
+an inductive letter-deletion rank computable in time $O(2^{|\Sigma|} q(q + m))$
+by subset dynamic programming; (ii) for every condensed chain $P$ alternating
+nontrivial components and single transition letters, $o(L(P)) = \omega^{e(P)}$
+where the exponent polynomial $e(P) < \omega^{|\Sigma|}$ coincides across a
+spanning-split forest recursion, a polynomial-time rank-descending greedy rule,
+and the maximum weight of an independent component set, while the downward
+closure of $L(P)$ is a simple word product $W(P)$ whose inclusion order is
+decided by a linear two-pointer scan; and (iii) over any finite union of
+chains, merging classes of identical downward closure to their maximum exponent
+and greedily peeling maximal-exponent principal ideals yields the exact Cantor
+normal form of $o(L)$. Unlike the downward-closure ordinal $o({\downarrow}L)$,
+the ordinal $o(L)$ depends on the internal topology of components and on
+alphabet-absorption interactions across non-adjacent components. We further
+prove that the set of regular subword ordinals over an $n$-letter alphabet
+($n \ge 1$) is the full closed interval $[0, \omega^{\omega^{n - 1}}]$,
+establish an explicit closed form for single-pattern avoidance together with a
+general product-automaton evaluation for finite-pattern avoidance, and
+determine the relationship between the word-growth function of $L$ and $o(L)$,
+including equinumerous rational pairs at $\omega$ and
+$\omega^{\omega^{n - 1}}$, threshold behavior at full exponential base $n$, the
+sharp polynomial cumulative-growth bound
+$|L_{\le N}| \le C N^d \implies o(L) < \omega^{d + 1}$ with matching
+$\omega^d$ witnesses, and equinumerous downward-closed regular pairs with
+distinct subleading exponents and distinct leading multipliers. All theorems
+are formally verified in Lean with Mathlib.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction and Main Results}\label{sec:intro}
+
+\subsection{Problem statement and context}\label{subsec:context}
+
+Let $\Sigma$ be a finite alphabet of cardinality $n = |\Sigma|$. A word
+$u = a_1 \dots a_k \in \Sigma^*$ is a \emph{scattered subword} (or
+\emph{subsequence}) of $v = b_1 \dots b_\ell \in \Sigma^*$, written
+$u \preceq v$, if there exist indices $1 \le i_1 < \dots < i_k \le \ell$ with
+$a_r = b_{i_r}$ for every $1 \le r \le k$; we write $u \prec v$ when
+$u \preceq v$ and $u \ne v$. Higman~\cite{Hig52} proved in 1952 (rediscovered
+for free monoids by Haines~\cite{Hai69}) that $(\Sigma^*, \preceq)$ is a
+well-partial-order (WPO): every infinite sequence of words over $\Sigma$ admits
+indices $i < j$ with $w_i \preceq w_j$, and consequently every subset
+$L \subseteq \Sigma^*$ inherits a WPO structure with neither infinite strictly
+descending chains nor infinite antichains. Equivalently, every linear extension
+$(L, <)$ of $(L, \prec)$ is a well-order. Following de Jongh and
+Parikh~\cite{dJP77}, the \emph{maximal order type} (or \emph{subword ordinal})
+of $L$ is the countable ordinal
+\begin{equation}\label{eq:subword-ord}
+o(L) = \sup\bigl\{\,\otp(L, <) : {<} \text{ is a strict well-order on } L
+  \text{ extending } {\prec}\,\bigr\}.
+\end{equation}
+De Jongh and Parikh~\cite{dJP77} showed that the supremum
+in~\eqref{eq:subword-ord} is always attained for any WPO, proved that
+$o(P \sqcup Q) = o(P) \oplus o(Q)$ and $o(P \times Q) = o(P) \otimes o(Q)$ in
+terms of the Hessenberg natural operations, and established the free-monoid
+evaluation $o(\Sigma^*) = \omega^{\omega^{n - 1}}$ for $n \ge 1$ (with
+$o(\emptyset) = 0$ and $o(\Sigma^*) = 1$ for $n = 0$); see also Kriz and
+Thomas~\cite{KT90}, Cichon and Tahhan Bittar~\cite{CTB98}, Aschenbrenner and
+Pong~\cite{AP04}, and Blass and Gurevich~\cite{BG08}, where $o(P)$ coincides
+with the recursive stature $\|P\| = \sup_{x \in P} (\|P_{\not\succeq x}\| + 1)$
+of the WPO $P$.
+
+In MathOverflow question~237188 (April 2016)~\cite{Gro16}, Gro-Tsen asked how
+to compute the subword ordinal $o(L)$ (in Cantor normal form) of a rational
+language $L \subseteq \Sigma^*$ from a finite deterministic or nondeterministic
+automaton, a regular expression, or a morphism $\Sigma^* \to M$ into a finite
+monoid recognizing $L$, and posed two accompanying follow-up problems:
+\begin{itemize}[leftmargin=2em]
+\item \emph{Comment~1 (Word growth versus $o(L)$).} Investigate the relation
+between $o(L)$ and the length census $c_L(N) = |L \cap \Sigma^N|$ (and
+cumulative census $C_L(N) = \sum_{k = 0}^N c_L(k)$) of a rational language $L$,
+and determine whether $c_L(N)$ determines $o(L)$ even when $L$ is downward
+closed.
+\item \emph{Comment~2 (Subword-avoiding languages).} Compute $o(L)$ explicitly
+when $L = \Av_\Sigma(F) = \{u \in \Sigma^* : \forall w \in F,\; w \not\preceq u\}$
+consists of all words omitting one or finitely many forbidden subwords
+$F \subseteq \Sigma^*$, noting that $\Av_\Sigma(F)$ is always rational (and
+piecewise testable in the sense of Simon~\cite{Sim75}; see also Halfon,
+Schnoebelen, and Zetzsche~\cite{HSZ17} and Karandikar and
+Schnoebelen~\cite{KS19}).
+\end{itemize}
+
+When $L \subseteq \Sigma^*$ is \emph{downward closed} ($v \in L$ and
+$u \preceq v$ imply $u \in L$), Kabil and Pouzet~\cite{KP92} and Finkel and
+Goubault-Larrecq~\cite{FGL20} proved that $L$ decomposes as a finite union of
+\emph{simple word products} $A_1 \dots A_m$, where each atom $A_i$ is either
+$c^{\le 1} = \{\varepsilon, c\}$ ($c \in \Sigma$) or $S^*$
+($\emptyset \ne S \subseteq \Sigma$), and Goubault-Larrecq and
+Laboureix~\cite{GLL21} (together with the transfinite-word representation of
+Goubault-Larrecq, Halfon, and Lopez~\cite{GHL23}) studied statures and
+sobrification ranks of downward-closed Noetherian spaces. For a \emph{general}
+rational language $L$, however, passing to the downward closure
+${\downarrow}L = \{u \in \Sigma^* : \exists v \in L,\; u \preceq v\}$ alters
+the ordinal drastically. Three distinct mechanisms govern the gap between
+$o(L)$ and $o({\downarrow}L)$:
+\begin{enumerate}[leftmargin=2em]
+\item \emph{Internal component geometry.} The periodic language
+$L_1 = (ab \mid ba)^*$ over $\{a, b\}$ has ${\downarrow}L_1 = \{a, b\}^*$ with
+$o({\downarrow}L_1) = \omega^\omega$, yet deleting either $a$ or $b$ breaks
+every cycle in the recognizing component, collapsing $o(L_1)$ to $\omega$.
+Similarly, $L_2 = (ab \mid bc \mid ca)^*$ over $\{a, b, c\}$ has
+${\downarrow}L_2 = \{a, b, c\}^*$ ($o = \omega^{\omega^2}$) whereas
+$o(L_2) = \omega^\omega$, while $L_3 = (a b^+)^*$ satisfies
+$o(L_3) = o({\downarrow}L_3) = \omega^\omega$ because deleting $a$ still leaves
+the $b$-loop intact.
+\item \emph{Mutual and asymmetric chain absorption.} Concatenating two rank-$1$
+loops over the same three-letter alphabet, $(abc)^*(acb)^*$, keeps
+$o(L) = \omega$ (not $\omega^2$), because every word of $(acb)^*$ embeds in a
+power of $abc$ and vice versa. In contrast, $(abc)^*(ab)^*$ achieves
+$o(L) = \omega^2$ via the omission of $c$ from the second factor, while
+sandwiching $(ab)^*$ in $(abc)^*(ab)^*(abc)^*$ does not increase the ordinal to
+$\omega^3$: it stays $\omega^2$, because the two outer rank-$1$ components span
+the full chain alphabet $\{a, b, c\}$ and cannot both remain independent.
+Conversely, $(ab)^*(abc)^*(bc)^*$ reaches $\omega^3$, because the outer
+components omit $c$ and $a$ respectively and are jointly independent of the
+middle spanning component.
+\item \emph{Non-local bridging across intermediate components and sub-ideal
+dominance.} In $(ab \mid bc)^*(ab)^*(cd)^*(ab \mid bc)^*$ over
+$\{a, b, c, d\}$, the two outer components have rank~$2$ with alphabet
+$\{a, b, c\}$ while the third component has rank~$1$ with alphabet $\{c, d\}$:
+the letter $d$ blocks absorption between the two rank-$2$ components, $(cd)^*$
+stays independent of both because $d \notin \{a, b, c\}$, and $(ab)^*$ is
+absorbed into its left neighbor $(ab \mid bc)^*$, giving
+$o(L) = \omega^{\omega \cdot 2 + 1}$ versus
+$o({\downarrow}L) = \omega^{\omega^2 \cdot 2 + \omega}$. In finite unions of
+chains, a chain $P_1$ whose downward closure is strictly contained in
+${\downarrow}L(P_2)$ can still have strictly larger ordinal than $P_2$: for
+instance $L = (ab \mid ba)^* c (ab \mid ba)^* \cup (a \mid b)^* c \cup
+c (a \mid b)^*$ satisfies ${\downarrow}L = \{a, b\}^* c^{\le 1} \{a, b\}^*$
+with $o({\downarrow}L) = \omega^{\omega \cdot 2}$, yet
+$o(L) = \omega^\omega \cdot 2 + \omega^2$.
+\end{enumerate}
+
+Table~\ref{tab:examples} records twelve representative rational languages
+illustrating these interactions, each evaluated both on $L$ and on its downward
+closure ${\downarrow}L$.
+
+\begin{table}[ht]
+\centering
+\caption{Subword ordinals $o(L)$ and downward-closure ordinals $o({\downarrow}L)$
+for twelve representative rational languages.}\label{tab:examples}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Rational language $L$ & Alphabet & $o(L)$ & $o({\downarrow}L)$ \\
+\midrule
+$(ab \mid ba)^*$ & $\{a, b\}$ & $\omega$ & $\omega^\omega$ \\
+$(ab \mid bc \mid ca)^*$ & $\{a, b, c\}$ & $\omega^\omega$ & $\omega^{\omega^2}$ \\
+$(a b^+)^*$ & $\{a, b\}$ & $\omega^\omega$ & $\omega^\omega$ \\
+$(abc)^*(acb)^*$ & $\{a, b, c\}$ & $\omega$ & $\omega^{\omega^2}$ \\
+$(abc)^*(ab)^*$ & $\{a, b, c\}$ & $\omega^2$ & $\omega^{\omega^2}$ \\
+$(abc)^*(ab)^*(abc)^*$ & $\{a, b, c\}$ & $\omega^2$ & $\omega^{\omega^2}$ \\
+$(ab)^*(abc)^*(bc)^*$ & $\{a, b, c\}$ & $\omega^3$ & $\omega^{\omega^2}$ \\
+$(ab \mid ac)^*(bc)^*$ & $\{a, b, c\}$ & $\omega^\omega$ & $\omega^{\omega^2}$ \\
+$(ab \mid bc)^*(cd)^*$ & $\{a, b, c, d\}$ & $\omega^{\omega + 1}$ & $\omega^{\omega^2 + \omega}$ \\
+$(a \mid b)^* c (a \mid b)^*$ & $\{a, b, c\}$ & $\omega^{\omega \cdot 2}$ & $\omega^{\omega \cdot 2}$ \\
+$(a \mid b)^*(abc)^*(b \mid c)^*$ & $\{a, b, c\}$ & $\omega^{\omega \cdot 2 + 1}$ & $\omega^{\omega^2}$ \\
+$(ab \mid bc)^*(ab)^*(cd)^*(ab \mid bc)^*$ & $\{a, b, c, d\}$ & $\omega^{\omega \cdot 2 + 1}$ & $\omega^{\omega^2 \cdot 2 + \omega}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Summary of main results}\label{subsec:results}
+
+Every ordinal $\alpha < \omega^{\omega^\omega}$ admits a unique two-level
+base-$\omega$ Cantor normal form
+\begin{equation}\label{eq:two-level-cnf}
+\alpha = \sum_{i = 1}^t \omega^{e_i} \cdot m_i, \qquad
+e_i = \sum_{j = 1}^{s_i} \omega^{d_{i, j}} \cdot c_{i, j},
+\end{equation}
+with $e_1 > \dots > e_t \ge 0$, $m_i \in \mathbb{Z}_{\ge 1}$, and strictly
+descending finite exponents $d_{i, 1} > \dots > d_{i, s_i} \ge 0$ with
+$c_{i, j} \in \mathbb{Z}_{\ge 1}$ (the empty sum denoting $0$). We encode
+exponent polynomials as lists of pairs $(d, c) \in \mathbb{N}^2$, two-level
+forms as lists of pairs $(e, m)$, and general Cantor normal forms below
+$\varepsilon_0$ as normal-form ordinal notations $o \in \ONote$ equipped with
+the injective pairing code $\enc(0) = 0$ and
+$\enc(\omega^e \cdot (k + 1) + a) = \langle \enc(e), \langle k, \enc(a) \rangle
+\rangle + 1$.
+
+\begin{mainthm}[Subword-Ordinal Attainment and Calculus; Section~\ref{sec:cnf}]\label{thm:calc}
+For every finite alphabet $\Sigma$ and every language $L \subseteq \Sigma^*$,
+there exists a strict well-order $<$ on $L$ extending $\prec$ with
+$\otp(L, <) = o(L)$. Moreover,
+$o(L) = \sup_{x \in L} (o(L_{\not\succeq x}) + 1)$ where
+$L_{\not\succeq x} = \{y \in L : x \not\preceq y\}$;
+$o(L_1 \cup L_2) \le o(L_1) \oplus o(L_2)$; if $o(L_1) \le \omega^\alpha$ and
+$o(L_2) \le \omega^\beta$, then $o(L_1 \cdot L_2) \le \omega^{\alpha \oplus \beta}$;
+and whenever $o(L) = \omega^\alpha$ and $w \in {\downarrow}L$, the cofinal
+filter $\{v \in L : w \preceq v\}$ satisfies
+$o(\{v \in L : w \preceq v\}) = \omega^\alpha$.
+\end{mainthm}
+
+To analyze a finite nondeterministic automaton
+$\mathcal{A} = ([n], [q], \Delta, I, F)$ over $[n] = \{0, \ldots, n - 1\}$ with
+transition list $\Delta \subseteq [q] \times [n] \times [q]$, write
+$\Sigma_\Delta(K) = \{a \in [n] : \exists (s, a, t) \in \Delta,\; s, t \in K\}$
+for the internal alphabet of a state subset $K \subseteq [q]$,
+$\Delta_{-a} = \{(s, b, t) \in \Delta : b \ne a\}$ for the $a$-deleted
+transition list, and $L_{p, p'}(\Delta, K)$ for the set of labels of directed
+paths in $(\Delta, K)$ from $p$ to $p'$. Define the \emph{letter-deletion rank}
+$\rk_\Delta(K) \in \{0, \ldots, n\}$ recursively by $\rk_\Delta(K) = 0$ if
+$\Sigma_\Delta(K) = \emptyset$, and otherwise
+\begin{equation}\label{eq:scc-rank}
+\rk_\Delta(K) = 1 + \max_{a \in \Sigma_\Delta(K)} \;\max_{u \in K} \;
+  \rk_{\Delta_{-a}}\bigl(\SCC_{\Delta_{-a}}(K, u)\bigr),
+\end{equation}
+where $\SCC_{\Delta_{-a}}(K, u)$ is the strongly connected component of $u$
+inside $K$ under $\Delta_{-a}$.
+
+\begin{mainthm}[SCC Letter-Deletion Rank Theorem; Section~\ref{sec:scc}]\label{thm:scc}
+For every strongly connected subset $K \subseteq [q]$ with
+$r = \rk_\Delta(K) \ge 1$ and all $p, p' \in K$, one has
+$o(L_{p, p'}(\Delta, K)) = \omega^{\omega^{r - 1}}$, uniformly with arbitrary
+finite two-sided padding robustness, and $1 \le r \le |\Sigma_\Delta(K)| \le n$.
+Furthermore, for every subset mask $\mu < 2^n$ and every $v \in [q]$, the values
+$\rk_{\Delta \upharpoonright \mu}(\SCC_{\Delta \upharpoonright \mu}([q], v))$
+are computed simultaneously by bottom-up subset dynamic programming in time
+$O(2^n q(q + |\Delta|))$. As the single-state special case,
+$o(\Sigma^*) = \omega^{\omega^{n - 1}}$ for $n \ge 1$.
+\end{mainthm}
+
+A \emph{condensed chain} $P = (A_0, \ldots, A_{\ell - 1})$ is a finite sequence
+of atoms $A_i$, each either a single letter $c \in [n]$ (with $L(A_i) = \{c\}$,
+$\alpha(A_i) = \{c\}$, $\rk(A_i) = 0$) or a nontrivial component triple
+$(K, p, p')$ with $p, p' \in K$ and $\rk_\Delta(K) \ge 1$ (with
+$L(A_i) = L_{p, p'}(\Delta, K)$, $\alpha(A_i) = \Sigma_\Delta(K)$,
+$\rk(A_i) = \rk_\Delta(K)$). Its language is
+$L(P) = L(A_0) \cdot \dots \cdot L(A_{\ell - 1})$. For $0 \le i < j < \ell$,
+set $U(i, j) = \bigcup_{m = i}^j \alpha(A_m)$ and declare $i, j$
+\emph{chain-independent}, written $i \perp_P j$, when
+\begin{equation}\label{eq:chain-indep}
+\begin{cases}
+U(i, j) \not\subseteq \alpha(A_i), & \text{if } \rk(A_i) > \rk(A_j),\\
+U(i, j) \not\subseteq \alpha(A_j), & \text{if } \rk(A_i) < \rk(A_j),\\
+\neg\bigl(U(i, j) \subseteq \alpha(A_i) \wedge U(i, j) \subseteq \alpha(A_j)\bigr),
+  & \text{if } \rk(A_i) = \rk(A_j).
+\end{cases}
+\end{equation}
+Associate to any subset $J \subseteq \{i < \ell : \rk(A_i) \ge 1\}$ the
+exponent polynomial $\wt_P(J) = \bigoplus_{i \in J} \omega^{\rk(A_i) - 1}$, and
+define three candidate exponents for $P$: (a) the \emph{greedy exponent}
+$e_{\mathrm{gr}}(P) = \wt_P(J_{\mathrm{gr}})$, where $J_{\mathrm{gr}}$ scans
+ranks $r = n, n - 1, \ldots, 1$ in descending order and within each rank scans
+indices $i = 0, \ldots, \ell - 1$ from left to right, adjoining $i$ whenever
+$\rk(A_i) = r$ and $i \perp_P k$ for all previously chosen $k$; (b) the
+\emph{clique exponent}
+$e_{\mathrm{cl}}(P) = \max\{\wt_P(J) : J \text{ pairwise } {\perp_P}\text{-independent}\}$;
+and (c) the \emph{forest exponent} $e_{\mathrm{fo}}(P)$, equal to $0$ if $P$
+has no component atoms, equal to
+$\omega^{R - 1} \oplus \bigl(\bigoplus_g e_{\mathrm{fo}}(P_g)\bigr)_{\ge R - 1}$
+when the set $S_{\mathrm{sp}}$ of \emph{spanning} components
+($\alpha(A_i) = \bigcup_{m < \ell} \alpha(A_m)$) is nonempty of maximum rank
+$R$ and $\{P_g\}$ are the residual subchains obtained by deleting
+$S_{\mathrm{sp}}$ (where $(\cdot)_{\ge R - 1}$ drops terms of degree $< R - 1$),
+and equal to
+$\min_{1 \le s < \ell} (e_{\mathrm{fo}}(P_{< s}) \oplus e_{\mathrm{fo}}(P_{\ge s}))$
+when $S_{\mathrm{sp}} = \emptyset$.
+
+\begin{mainthm}[Chain Triple Characterization; Section~\ref{sec:chain}]\label{thm:chain}
+For every valid condensed chain $P$, one has
+$e_{\mathrm{fo}}(P) = e_{\mathrm{gr}}(P) = e_{\mathrm{cl}}(P)$ and
+$o(L(P)) = \omega^{e_{\mathrm{gr}}(P)}$, while ${\downarrow}L(P) = L(W(P))$ is
+the simple word product obtained by replacing each letter $c$ with $c^{\le 1}$
+and each triple $(K, p, p')$ with $\Sigma_\Delta(K)^*$. Moreover,
+$e_{\mathrm{gr}}(P)$ is computable in time $O(\ell^2 n)$.
+\end{mainthm}
+
+\begin{mainthm}[Ideal-Poset Peeling and Finite NFA/DFA Evaluation; Section~\ref{sec:peel}]\label{thm:peel}
+Inclusion $L(W_1) \subseteq L(W_2)$ between valid simple word products is
+decidable in time $O(|W_1| + |W_2|)$ by a single left-to-right two-pointer
+scan. Given any finite family $\{(W_i, e_i, L_i)\}_{i = 1}^N$ with
+${\downarrow}L_i = L(W_i)$ and $o(L_i) = \omega^{e_i}$, merging pairs with
+$L(W_i) = L(W_j)$ by retaining $\max(e_i, e_j)$ and then repeatedly selecting
+the maximum remaining exponent $e$ and the full batch $\mathcal{C}_{\max}$ of
+remaining classes of exponent $e$, emitting $\omega^e \cdot |\mathcal{C}_{\max}|$,
+and deleting every remaining class $(W, f)$ with $L(W) \subseteq L(W_*)$ for
+some $(W_*, e) \in \mathcal{C}_{\max}$ produces the exact strict Cantor normal
+form of $o\bigl(\bigcup_{i = 1}^N L_i\bigr)$. Coupled with trim acyclic SCC
+condensation of any finite NFA $\mathcal{A}$, this computes the exact two-level
+Cantor normal form of $o(L(\mathcal{A}))$.
+\end{mainthm}
+
+\begin{mainthm*}[Primitive Recursive Computability of Rational Subword Ordinals; Section~\ref{sec:primrec}]
+There exists a total primitive recursive---and therefore
+Turing-computable---function $f : \mathrm{FinDFACode} \to \mathbb{N}$ (together
+with corresponding total functions on finite NFA codes and finite-monoid codes,
+and exact transfer theorems for finite DFAs, NFAs, regular expressions, and
+finite-monoid morphisms over arbitrary finite alphabets) such that for every
+finite automaton code $\mathcal{M}$ there is a unique Cantor-normal-form
+ordinal notation $o \in \ONote$ satisfying $\NF(o)$, $\enc(o) = f(\mathcal{M})$,
+and $o(L(\mathcal{M})) = \repr(o)$.
+\end{mainthm*}
+
+\begin{mainthm}[Exact Realizable Spectrum; Section~\ref{sec:spectrum}]\label{thm:spectrum}
+For every finite alphabet $\Sigma$ of size $n$,
+\begin{equation}\label{eq:spectrum}
+\bigl\{\,o(L) : L \subseteq \Sigma^* \text{ rational}\,\bigr\} =
+\begin{cases}
+\{0, 1\}, & \text{if } n = 0,\\
+\bigl\{\gamma : 0 \le \gamma \le \omega^{\omega^{n - 1}}\bigr\}, & \text{if } n \ge 1.
+\end{cases}
+\end{equation}
+\end{mainthm}
+
+\begin{mainthm}[Subword-Avoiding Languages, Comment~2; Section~\ref{sec:avoid}]\label{thm:avoid}
+\textup{(a)} For every finite alphabet $\Sigma$ of size $n$ and every word
+$w \in \Sigma^*$, the single-pattern avoiding language
+$\Av_\Sigma(\{w\}) = \{u \in \Sigma^* : w \not\preceq u\}$ satisfies
+\begin{equation}\label{eq:avoid-single}
+o\bigl(\Av_\Sigma(\{w\})\bigr) =
+\begin{cases}
+0, & \text{if } w = \varepsilon,\\
+1, & \text{if } w \ne \varepsilon \text{ and } n = 0,\\
+|w|, & \text{if } w \ne \varepsilon \text{ and } n = 1,\\
+\omega^{\omega^{n - 2} \cdot |w|}, & \text{if } w \ne \varepsilon \text{ and } n \ge 2.
+\end{cases}
+\end{equation}
+\textup{(b)} For every $n \ge 0$ and every finite list $F = (w_1, \ldots, w_s)$
+of words over $[n]$, an explicit deterministic product automaton
+$\mathcal{D}_{n, F}$ of $\prod_{i = 1}^s (|w_i| + 1)$ states recognizes
+$\Av_{[n]}(F)$, yielding the exact two-level Cantor normal form and $\ONote$
+representation of $o(\Av_{[n]}(F))$.
+\end{mainthm}
+
+\begin{mainthm}[Word Growth Versus Subword Ordinals, Comment~1; Section~\ref{sec:growth}]\label{thm:growth}
+The length census $c_L(N)$ and cumulative census $C_L(N)$ satisfy:
+\begin{enumerate}[label=\textup{(\alph*)},leftmargin=2em]
+\item For every $n \ge 2$, there exist rational languages
+$L_1, L_2 \subseteq [n]^*$ with $c_{L_1}(N) = c_{L_2}(N)$ for all $N \ge 0$,
+yet $o(L_1) = \omega$ and $o(L_2) = \omega^{\omega^{n - 1}}$.
+\item For every $n \ge 2$ and every rational $p / q < n$ ($q \ge 1$,
+$p < n q$), there exist $M \ge n$ and a rational language $L \subseteq [n]^*$
+with $o(L) = \omega$ and $c_L(k M) > (p / q)^{k M}$ for all $k \ge 1$.
+Conversely, for every $n \ge 1$ and every rational $L \subseteq [n]^*$, if $L$
+is factor-universal---in particular whenever for every $m \ge 1$ one does not
+have $c_L(k m) \le (n^m - 1)^k$ for all $k \ge 0$---then
+$o(L) = \omega^{\omega^{n - 1}}$.
+\item For every rational language $L \subseteq [n]^*$ and all
+$d, C, N_0 \in \mathbb{N}$, if $C_L(N) \le C N^d$ for all $N \ge N_0$, then
+$o(L) < \omega^{d + 1}$. This exponent is sharp: for all $n \ge 2$ and
+$d \ge 1$, there exists a rational $L \subseteq [n]^*$ with
+$C_L(N) \le (N + 1)^d$ for all $N \ge 0$ and $o(L) = \omega^d$.
+\item Every downward-closed language $L \subseteq [n]^*$ is automatically
+rational of the form $\Av_{[n]}(F)$ for finite $F$. Nevertheless, $c_L(N)$ does
+not determine $o(L)$ even among downward-closed languages: over $[3]$ there
+exist downward-closed $L_1, L_2$ with $c_{L_1}(N) = c_{L_2}(N) = 2^{N + 1} - 1$
+for all $N \ge 0$ yet $o(L_1) = \omega^{\omega + 1}$ and
+$o(L_2) = \omega^\omega \cdot 2$; and over $[4]$ there exist downward-closed
+$L_1, L_2$ with identical census $c_{L_1}(N) = c_{L_2}(N)$ for all $N \ge 0$
+($1$ for $N = 0$ and $2^{N + 1}$ for $N \ge 1$) yet
+$o(L_1) = \omega^\omega \cdot 3 + 1$ and
+$o(L_2) = \omega^\omega \cdot 2 + \omega$.
+\end{enumerate}
+\end{mainthm}
+
+\section{Two-Level Normal Forms, Hessenberg Sum, and Attainment}\label{sec:cnf}
+
+\subsection{Normal-form arithmetic and Hessenberg natural sum}\label{subsec:hessenberg}
+
+An exponent polynomial $p = [(d_1, c_1), \ldots, (d_s, c_s)]$ is \emph{normal}
+if each $c_j \ge 1$ and $d_1 > \dots > d_s$; its evaluation is
+$\eval(p) = \sum_{j = 1}^s \omega^{d_j} \cdot c_j < \omega^\omega$, and
+lexicographic comparison on $(d_j, c_j)$ agrees strictly with ordinal
+comparison because $\sum_{k > j} \omega^{d_k} \cdot c_k < \omega^{d_j}$.
+Monomial insertion merges $c$ into an existing degree-$d$ pair or inserts
+$(d, c)$ before the first pair of degree $< d$, and folding insertion computes
+the exact normal form of the Hessenberg natural sum of exponent polynomials.
+Similarly, a two-level representation $z = [(e_1, m_1), \ldots, (e_t, m_t)]$ is
+\emph{normal} if each $e_i$ is normal, each $m_i \ge 1$, and $e_1 > \dots > e_t$
+lexicographically, with evaluation
+$\eval(z) = \sum_{i = 1}^t \omega^{\eval(e_i)} \cdot m_i$. Translating each
+nonzero $(d, c)$ and $(e, m)$ into $\ONote.\mathrm{oadd}$ produces a notation
+$o = \nu(z)$ satisfying both $\repr(o) = \eval(z)$ and $\NF(o)$. Injectivity of
+the Godel code $\enc : \ONote \to \mathbb{N}$ follows by structural induction
+from invertibility of Cantor pairing $\langle \cdot, \cdot \rangle$.
+
+We define the Hessenberg natural sum $\alpha \oplus \beta$ directly on
+countable ordinals by well-founded recursion on $(\alpha, \beta)$ under the
+lexicographic order:
+\begin{equation}\label{eq:hessenberg}
+\alpha \oplus \beta = \max\Bigl(
+  \sup_{\alpha' < \alpha} \succop(\alpha' \oplus \beta),\;
+  \sup_{\beta' < \beta} \succop(\alpha \oplus \beta')\Bigr).
+\end{equation}
+From~\eqref{eq:hessenberg}, $\alpha \oplus \beta \le \gamma$ holds if and only
+if $\alpha' \oplus \beta < \gamma$ for all $\alpha' < \alpha$ and
+$\alpha \oplus \beta' < \gamma$ for all $\beta' < \beta$. Well-founded
+induction yields strict monotonicity in each argument, commutativity
+$\alpha \oplus \beta = \beta \oplus \alpha$, associativity
+$(\alpha \oplus \beta) \oplus \gamma = \alpha \oplus (\beta \oplus \gamma)$,
+the lower bound $\alpha + \beta \le \alpha \oplus \beta$, additive
+indecomposability $\alpha, \beta < \omega^\gamma \implies \alpha \oplus \beta <
+\omega^\gamma$, left absorption
+$(\omega^\gamma \cdot k + \alpha) \oplus \beta = \omega^\gamma \cdot k +
+(\alpha \oplus \beta)$ whenever $\beta < \omega^\gamma$, and same-degree
+addition
+$(\omega^\gamma \cdot k_1) \oplus (\omega^\gamma \cdot k_2) =
+\omega^\gamma \cdot (k_1 + k_2)$ for all $k_1, k_2 \in \mathbb{N}$ (in
+particular $k_1 \oplus k_2 = k_1 + k_2$ at $\gamma = 0$).
+
+We also record two elementary subword cancellation lemmas used repeatedly
+below. First, for any letter $a$, writing $|x|_a$ for the number of occurrences
+of $a$ in $x$, if $u_L w u_R \preceq v_L z_L v z_R v_R$ with
+$|v_L|_a < |u_L|_a + |z_L|_a$ and $|v_R|_a < |u_R|_a + |z_R|_a$, then
+$w \preceq z_L v z_R$: in any witness of the embedding, $w$ cannot start inside
+$v_L$ without exceeding $|v_L|_a$ and cannot end inside $v_R$ without exceeding
+$|v_R|_a$. Second, for any $R \ge 1$, denoting by $x^{[R]}$ the word obtained
+by repeating each letter of $x$ consecutively $R$ times, if
+$y^{[R]} \preceq P \, x^{[R]} \, S$ with $|P| + |S| < R$, then $y \preceq x$,
+by induction on $(y, x)$ tracking the remaining prefix budget $d = |P|$ with
+$d + |S| < R$.
+
+\subsection{Higman's lemma, attainment, and concatenation}\label{subsec:thm1}
+
+\begin{proof}[Proof of Theorem~\ref{thm:calc}]
+We first establish Higman's lemma~\cite{Hig52} by minimal bad sequences. If a
+bad sequence $f : \mathbb{N} \to \Sigma^*$ ($i < j \implies f(i) \not\preceq
+f(j)$) exists, construct $g : \mathbb{N} \to \Sigma^*$ inductively so that for
+each $k$, $g(k)$ has minimum length among all $k$-th entries of bad sequences
+extending $(g(0), \ldots, g(k - 1))$. Then $g$ is bad and every $g(k)$ is
+nonempty. Since $\Sigma$ is finite, some initial letter $a \in \Sigma$ occurs
+along an infinite strictly increasing sequence $i_0 < i_1 < \dots$, writing
+$g(i_r) = a \, t_r$. The stitched sequence
+$g(0), \ldots, g(i_0 - 1), t_0, t_1, \ldots$ cannot be bad since
+$|t_0| = |g(i_0)| - 1 < |g(i_0)|$, yet any good pair $p < q$ in it contradicts
+badness of $g$ (directly if $q < i_0$, via $t_r \preceq g(i_r)$ if
+$p < i_0 \le q$, and by prepending $a$ if $i_0 \le p < q$).
+
+Given any $L \subseteq \Sigma^*$, every strict total order on $L$ extending
+$\prec$ (for example, ordering words first by length and then lexicographically
+under a fixed linear order on $\Sigma$) admits no infinite strictly descending
+chain by Higman's lemma and is therefore a well-order. Since $L$ is countable,
+the set of order types of all such well-orders is bounded above in the
+countable ordinals. This also yields the anti-subword lower-bound criterion: if
+$(B, \triangleleft)$ is a well-order and $\varphi : B \to L$ satisfies
+$x \triangleleft y \implies \varphi(y) \not\preceq \varphi(x)$, then
+$\otp(B, \triangleleft) \le o(L)$. Indeed, map each $u \in L$ to
+$\rho(u) = \min_\triangleleft \{x \in B : u \preceq \varphi(x)\}$ (or $\infty$
+if no such $x$ exists); then $u \preceq v \implies \rho(u) \trianglelefteq
+\rho(v)$ and $\rho(\varphi(x)) = x$, so refining $\rho$ lexicographically by
+any linear extension of $(L, \prec)$ embeds $(B, \triangleleft)$ strictly
+monotonically. Likewise, for any downward-closed subset $D \subseteq L$
+($u \in D$, $v \in L \setminus D \implies v \not\preceq u$), the ordinal sum of
+linear extensions on $D$ and $L \setminus D$ extends $\prec$ on $L$, giving
+$o(D) + o(L \setminus D) \le o(L)$.
+
+For the union bound, given any strict well-order $<$ on $L_1 \cup L_2$,
+well-founded induction on $(\otp(L_1, <), \otp(L_2, <))$ bounds
+$\otp(L_1 \cup L_2, <) \le \otp(L_1, <) \oplus \otp(L_2, <)$, because every
+proper initial segment below $u \in L_1 \cup L_2$ splits as $L_1' \cup L_2'$
+with $\otp(L_1') \le \otp(L_1)$, $\otp(L_2') \le \otp(L_2)$, and strict
+inequality on the side containing $u$. Thus
+$o(L_1 \cup L_2) \le o(L_1) \oplus o(L_2)$.
+
+For attainment~\cite{dJP77}, proceed by transfinite induction on
+$\alpha = o(L)$. If $\alpha = 0$, then $L = \emptyset$. If $\alpha = \beta + 1$,
+choose a linear extension $<$ of type $> \beta$, let $u \in L$ be the element
+of rank $\beta$, and note that its strict initial segment $I_u$ is downward
+closed in $L$ with $u \in L \setminus I_u$, so
+$\beta + 1 \le \otp(L, <) \le \alpha = \beta + 1$, forcing
+$\otp(L, <) = \alpha$. Assume now that $\alpha > 0$ is a limit ordinal, and
+isolate its last Cantor normal form summand $\alpha = \alpha_0 + \omega^\gamma$
+with $\gamma > 0$ and $\alpha_0 \oplus \beta = \alpha_0 + \beta$ for all
+$\beta < \omega^\gamma$.
+
+If $\alpha_0 > 0$ and some $x \in L$ satisfies both
+$o(L_{\not\succeq x}) \ge \alpha_0$ and
+$o(\{y \in L : x \preceq y\}) \ge \omega^\gamma$, gluing attained extensions on
+the downward-closed set $L_{\not\succeq x}$ and its complement gives order type
+at least $\alpha_0 + \omega^\gamma = \alpha$. If no single $x \in L$ has both,
+let $U = \{x \in L : o(\{y \in L : x \preceq y\}) < \omega^\gamma\}$. By
+Higman's lemma, $U$ is covered by finitely many principal filters
+$F_1, \ldots, F_k$ with $o(F_i) < \omega^\gamma$, so
+$o(U) \le \bigoplus_{i = 1}^k o(F_i) < \omega^\gamma$ by additive
+indecomposability. Then $L \setminus U$ is downward closed and every
+$x \in L \setminus U$ satisfies $o((L \setminus U)_{\not\succeq x}) \le
+o(L_{\not\succeq x}) < \alpha_0$, giving $o(L \setminus U) \le \alpha_0$ and
+$o(L) \le o(L \setminus U) \oplus o(U) < \alpha_0 + \omega^\gamma = \alpha$, a
+contradiction.
+
+If $\alpha_0 = 0$, then $\alpha = \omega^\gamma$ ($\gamma > 0$) is a countable
+limit ordinal; fix $\beta_0, \beta_1, \ldots < \omega^\gamma$ with
+$\sup_k \beta_k = \omega^\gamma$. Set $S_0 = L$ and, given $S_k$ with
+$o(S_k) = \omega^\gamma$, pick a linear extension of $S_k$ of type $> \beta_k$
+and let $D_k$ be its initial segment below the element $u_k$ of rank $\beta_k$.
+Then $D_k$ is downward closed in $S_k$ with $\beta_k \le o(D_k)$, while
+$D_k \subseteq (S_k)_{\not\succeq u_k}$ ensures $o(D_k) < \omega^\gamma$; hence
+$S_{k + 1} = S_k \setminus D_k$ still satisfies $o(S_{k + 1}) = \omega^\gamma$
+because $\omega^\gamma \le o(D_k) \oplus o(S_{k + 1})$. Ordering
+$\bigsqcup_k D_k$ by $(k, u)$ using an attained extension on each $D_k$,
+followed by any linear extension on $\bigcap_k S_k$, extends $\prec$ and has
+type $\ge \sup_k \beta_k = \omega^\gamma = \alpha$.
+
+From attainment, both the stature identity
+$o(L) = \sup_{x \in L} (o(L_{\not\succeq x}) + 1)$ and cofinal invariance
+($o(L) = \omega^\alpha$ and $w \preceq x \in L \implies
+o(\{v \in L : w \preceq v\}) = \omega^\alpha$, since
+$L \subseteq L_{\not\succeq x} \cup \{v \in L : w \preceq v\}$ and
+$o(L_{\not\succeq x}) < \omega^\alpha$) follow immediately.
+
+For the concatenation bound, observe first that if
+$o(A) \le \omega^\alpha \cdot k$ ($k \in \mathbb{N}$), induction on $k$ covers
+$A$ by finitely many subsets of ordinal $\le \omega^\alpha$: set
+$A_2 = \{x \in A : o(\{y \in A : x \preceq y\}) \le \omega^\alpha\}$ and
+$A_1 = A \setminus A_2$; every $x \in A_1$ satisfies
+$o(A_{\not\succeq x}) + o(\{y \in A : x \preceq y\}) \le \omega^\alpha \cdot k$
+with the second term $> \omega^\alpha$, forcing
+$o((A_1)_{\not\succeq x}) \le o(A_{\not\succeq x}) < \omega^\alpha \cdot
+(k - 1) + \omega^\alpha$ and $o(A_1) \le \omega^\alpha \cdot (k - 1)$, while
+$A_2$ is covered by finitely many principal filters by Higman's lemma. Hence
+whenever $\alpha > 0$ and $o(A) < \omega^\alpha$, writing
+$o(A) \le \omega^{\alpha_1} \cdot k$ with $\alpha_1 < \alpha$ covers $A$ by
+finitely many subsets of ordinal $\le \omega^{\alpha_1}$. Now prove
+$o(L_1 \cdot L_2) \le \omega^{\alpha \oplus \beta}$ by induction on
+$\sigma = \alpha \oplus \beta$. For any $u \in L_1$ and $v \in L_2$, one has
+$(L_1 \cdot L_2)_{\not\succeq u v} \subseteq ((L_1)_{\not\succeq u} \cdot L_2)
+\cup (L_1 \cdot (L_2)_{\not\succeq v})$. Since
+$o((L_1)_{\not\succeq u}) < o(L_1) \le \omega^\alpha$, covering
+$(L_1)_{\not\succeq u}$ by $N$ subsets of ordinal $\le \omega^{\alpha_1}$
+($\alpha_1 < \alpha$) and applying the induction hypothesis at
+$\alpha_1 \oplus \beta < \sigma$ yields
+$o((L_1)_{\not\succeq u} \cdot L_2) \le \omega^{\alpha_1 \oplus \beta} \cdot N
+< \omega^\sigma$. By word-reversal symmetry ($o(S^{\mathrm{rev}}) = o(S)$ and
+$(A \cdot B)^{\mathrm{rev}} = B^{\mathrm{rev}} \cdot A^{\mathrm{rev}}$),
+$o(L_1 \cdot (L_2)_{\not\succeq v}) < \omega^\sigma$ as well, so
+$o((L_1 \cdot L_2)_{\not\succeq u v}) < \omega^\sigma$ for all
+$u v \in L_1 \cdot L_2$, giving $o(L_1 \cdot L_2) \le \omega^\sigma$. Finally,
+every language $L \subseteq \mathbb{N}^*$ over a bounded alphabet $[n]$
+identifies order-isomorphically with a subset of $\mathrm{Fin}(n)^*$.
+\end{proof}
+
+\section{Automaton Components, Letter-Deletion Rank, and Subset DP}\label{sec:scc}
+
+Fix $n, q \in \mathbb{N}$ and a transition list
+$\Delta \subseteq [q] \times [n] \times [q]$. Within any duplicate-free state
+list $C$ of length $\le q$, $q$-step breadth-first iteration computes exact
+reachability because any directed walk of length $> |C|$ repeats a state and
+can be shortcut; thus $\SCC_\Delta(C, v) = \{u \in C : v \to^* u \wedge
+u \to^* v\}$ is computed effectively and partitions $C$ into strongly connected
+subsets. In~\eqref{eq:scc-rank}, every $a \in \Sigma_\Delta(K)$ satisfies
+$\Sigma_{\Delta_{-a}}(K') \subseteq \Sigma_\Delta(K) \setminus \{a\}$ for all
+$K' \subseteq K$, so $|\Sigma_{\Delta_{-a}}(K')| < |\Sigma_\Delta(K)| \le n$.
+Hence $n$ steps of recursion fuel suffice, yielding the exact
+unfolding~\eqref{eq:scc-rank}, $\rk_\Delta(K) = 0 \iff \Sigma_\Delta(K) =
+\emptyset$, and $\rk_\Delta(K) \le |\Sigma_\Delta(K)| \le n$.
+
+\subsection{Bottom-up subset dynamic programming}\label{subsec:dp}
+
+For each bitmask $\mu \in \{0, \ldots, 2^n - 1\}$, set
+$\Delta \upharpoonright \mu = \{(s, a, t) \in \Delta : \mathrm{bit}_a(\mu) =
+1\}$. Build a table $T[\mu][v]$ in increasing order of $\mu$: for each
+$v \in [q]$, compute $K = \SCC_{\Delta \upharpoonright \mu}([q], v)$ and
+$\Sigma_K = \Sigma_{\Delta \upharpoonright \mu}(K)$, setting $T[\mu][v] = 0$ if
+$\Sigma_K = \emptyset$ and otherwise
+\begin{equation}\label{eq:dp}
+T[\mu][v] = 1 + \max_{a \in \Sigma_K} \;\max_{u \in K} \;T[\mu - 2^a][u].
+\end{equation}
+Every $a \in \Sigma_K$ witnesses an $a$-edge in $\Delta \upharpoonright \mu$,
+so $\mathrm{bit}_a(\mu) = 1$, $\mu - 2^a < \mu$, and
+$\Delta \upharpoonright (\mu - 2^a) = (\Delta \upharpoonright \mu)_{-a}$. For
+every $u \in K$, one has
+$\SCC_{(\Delta \upharpoonright \mu)_{-a}}([q], u) =
+\SCC_{(\Delta \upharpoonright \mu)_{-a}}(K, u)$, because any cycle in
+$(\Delta \upharpoonright \mu)_{-a}$ through $u$ is already a cycle in
+$\Delta \upharpoonright \mu$ through $u$ and hence remains in $K$. Induction on
+$\mu$ proves
+$T[\mu][v] = \rk_{\Delta \upharpoonright \mu}(\SCC_{\Delta \upharpoonright \mu}([q], v))$
+for all $\mu < 2^n$ and $v < q$. Decomposing $([q], \Delta \upharpoonright \mu)$
+at each mask $\mu$ and scanning $|\Sigma_K| \cdot |K| \le n |K|$ entries per
+component gives runtime $O(2^n q(q + |\Delta|))$ (and $O(2^n (|\Delta| + n q))$
+using linear-time component decomposition).
+
+\subsection{Padded lower bound and condensation upper bound}\label{subsec:thm2}
+
+\begin{lemma}[Robust Padded Anti-Subword Sequences]\label{lem:robust-scc}
+If $K$ is strongly connected with $\rk_\Delta(K) = r \ge 1$, then for all
+$p, p' \in K$ and every padding budget $M \in \mathbb{N}$ there exists a map
+$f : \omega^{\omega^{r - 1}} \to L_{p, p'}(\Delta, K)$ such that $\eta < \xi$
+and $|P| + |S| \le M$ imply $f(\xi) \not\preceq P \, f(\eta) \, S$.
+\end{lemma}
+
+\begin{proof}
+Induct on $d = r - 1$. For $d = 0$, choose $(s, a, t) \in \Delta$ with
+$s, t \in K$, fix paths $p \xrightarrow{u_I} s$, $t \xrightarrow{w} s$, and
+$s \xrightarrow{u_O} p'$ in $K$, and set $f(k) = u_I (a w)^{(M + 1) k} u_O$ for
+$k < \omega$. Whenever $k < k'$ and $|P| + |S| \le M$, we have
+$|f(k')| - |P \, f(k) \, S| \ge (M + 1)(k' - k)(|w| + 1) - M \ge 1$, so
+$f(k') \not\preceq P \, f(k) \, S$.
+
+For the step from $d$ to $d + 1$ ($r = d + 2$), by~\eqref{eq:scc-rank} there
+exist $a \in \Sigma_\Delta(K)$ and $u_0 \in K$ such that
+$K' = \SCC_{\Delta_{-a}}(K, u_0)$ satisfies $\rk_{\Delta_{-a}}(K') = d + 1 \ge
+1$. Pick $s \in K'$ (so $s \in K$) and an $a$-edge $(p_1, a, r_1)$ in $K$, fix
+paths $p \xrightarrow{u_I} s$, $s \xrightarrow{w_1} p_1$,
+$r_1 \xrightarrow{w_2} s$, and $s \xrightarrow{u_O} p'$ in $K$, and set
+$Z = (w_1 a w_2)^{M + 1} \in L_{s, s}(\Delta, K)$, which satisfies
+$|Z|_a \ge M + 1$. Applying the induction hypothesis to $K'$ under $\Delta_{-a}$
+at $(s, s)$ with budget $M' = 2 |Z|$ gives
+$f_0 : \beta \to L_{s, s}(\Delta_{-a}, K')$ (where $\beta = \omega^{\omega^d}$)
+with $|f_0(\zeta)|_a = 0$ for all $\zeta < \beta$ and
+$\zeta_1 < \zeta_2 \implies f_0(\zeta_2) \not\preceq Z \, f_0(\zeta_1) \, Z$.
+
+Order the finite-tuple set $\mathcal{T} = \bigsqcup_{m \ge 0} \beta^m$ first by
+length $m$ and then lexicographically from index $0$ to $m - 1$. The $m$-th
+slice has order type $\beta^m = \omega^{\omega^d \cdot m}$, so
+$\otp(\mathcal{T}) \ge \sup_{m \ge 1} \omega^{\omega^d \cdot m} =
+\omega^{\omega^{d + 1}}$. Fix a strictly increasing embedding
+$\iota : \omega^{\omega^{d + 1}} \hookrightarrow \mathcal{T}$, and for
+$\iota(\xi) = (m, (\zeta_0, \ldots, \zeta_{m - 1}))$ define
+\begin{equation}\label{eq:robust-word}
+f(\xi) = u_I \, Z \, f_0(\zeta_0) \, Z \, f_0(\zeta_1) \, Z \dots Z \,
+  f_0(\zeta_{m - 1}) \, Z \, u_O \in L_{p, p'}(\Delta, K),
+\end{equation}
+interpreted as $u_I Z u_O$ when $m = 0$. Suppose $\eta < \xi$,
+$|P| + |S| \le M$, and $f(\xi) \preceq P \, f(\eta) \, S$, with
+$\iota(\eta) = (m_1, g)$ and $\iota(\xi) = (m_2, h)$. Note that
+$|P|_a + |S|_a \le M < |Z|_a$. If $m_1 < m_2$, comparing $a$-counts gives
+$|u_I|_a + |u_O|_a + (m_2 + 1) |Z|_a \le |u_I|_a + |u_O|_a + (m_1 + 1) |Z|_a +
+M$, contradicting $|Z|_a \ge M + 1$. Hence $m_1 = m_2 = m$ and there is a least
+index $j < m$ with $g_j < h_j$. Counting occurrences of $a$ to the left and
+right of $f_0(h_j)$ and $Z \, f_0(g_j) \, Z$ in~\eqref{eq:robust-word} gives
+$|P|_a + |u_I|_a + j |Z|_a < |u_I|_a + (j + 1) |Z|_a$ and
+$|S|_a + |u_O|_a + (m - 1 - j) |Z|_a < |u_O|_a + (m - j) |Z|_a$, so the
+separator-count lemma yields $f_0(h_j) \preceq Z \, f_0(g_j) \, Z$,
+contradicting the choice of $f_0$ since $|Z| + |Z| = M'$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:scc}]
+Setting $M = 0$ in Lemma~\ref{lem:robust-scc} yields
+$o(L_{p, p'}(\Delta, K)) \ge \omega^{\omega^{r - 1}}$. For the upper bound,
+write $r = r_0 + 1$ and proceed by strong induction on $r_0$. By
+Theorem~\ref{thm:calc}, it suffices to prove
+$o(L_{p, p'}(\Delta, K)_{\not\succeq x}) < \omega^{\omega^{r_0}}$ for every
+$x \in L_{p, p'}(\Delta, K)$. Every letter $a$ occurring in $x$ lies in
+$\Sigma_\Delta(K)$, so for each $u \in K$ the sub-component
+$K_u = \SCC_{\Delta_{-a}}(K, u)$ satisfies $\rk_{\Delta_{-a}}(K_u) \le r_0$
+by~\eqref{eq:scc-rank}. If $\Sigma_{\Delta_{-a}}(K_u) = \emptyset$, then
+$L_{s, t}(\Delta_{-a}, K_u) \subseteq \{\varepsilon\}$ has ordinal
+$\le 1 < \omega^{\omega^{r_0}}$; otherwise $1 \le \rk_{\Delta_{-a}}(K_u) \le
+r_0$ and the induction hypothesis gives
+$o(L_{s, t}(\Delta_{-a}, K_u)) = \omega^{\omega^{\rk(K_u) - 1}} <
+\omega^{\omega^{r_0}}$.
+
+Condensing $K$ under $\Delta_{-a}$ shows
+$o(L_{s, t}(\Delta_{-a}, K)) < \omega^{\omega^{r_0}}$ for all $s, t$: peeling
+$K_s = \SCC_{\Delta_{-a}}(R, s)$ from any subset $R \subseteq K$ decomposes
+every run in $R$ from $s$ to $t$ at its first transition exiting $K_s$,
+covering $L_{s, t}(\Delta_{-a}, R)$ by $L_{s, t}(\Delta_{-a}, K_s)$ and
+finitely many products
+$L_{s, q_1}(\Delta_{-a}, K_s) \cdot \{b\} \cdot L_{q_2, t}(\Delta_{-a}, R
+\setminus K_s)$ with $|R \setminus K_s| < |R|$, each of ordinal
+$< \omega^{\omega^{r_0}}$ by the union and concatenation bounds of
+Theorem~\ref{thm:calc}. Finally, induct on $x$: for $x = \varepsilon$,
+$L_{\not\succeq \varepsilon} = \emptyset$; for $x = a x'$, splitting any word
+$w \in L_{p, p'}(\Delta, K)_{\not\succeq a x'}$ at its first $a$ (if any) gives
+\begin{equation}\label{eq:first-a-split}
+\begin{aligned}
+L_{p, p'}(\Delta, K)_{\not\succeq a x'} &\subseteq L_{p, p'}(\Delta_{-a}, K) \\
+  &\quad \cup \bigcup_{(q_1, a, q_2) \in \Delta}
+    L_{p, q_1}(\Delta_{-a}, K) \cdot \{a\} \cdot
+    L_{q_2, p'}(\Delta, K)_{\not\succeq x'},
+\end{aligned}
+\end{equation}
+where every summand on the right has ordinal $< \omega^{\omega^{r_0}}$; this proves
+the equality $o(L_{p, p'}(\Delta, K)) = \omega^{\omega^{r_0}}$.
+
+For a single-state loop with transitions $\{(0, a, 0) : a \in S\}$ on a
+nonempty $k$-element set $S \subseteq [n]$, induction on $k$ gives $\rk = k$,
+so $o(S^*) = \omega^{\omega^{k - 1}}$, recovering
+$o(\Sigma^*) = \omega^{\omega^{n - 1}}$~\cite{dJP77}.
+\end{proof}
+
+\section{Condensed Chains and the Triple Characterization}\label{sec:chain}
+
+Let $P = (A_0, \ldots, A_{\ell - 1})$ be a valid condensed chain under $\Delta$.
+We establish Theorem~\ref{thm:chain} by closing the four-step cycle
+\begin{equation}\label{eq:four-cycle}
+\omega^{e_{\mathrm{fo}}(P)} \le \omega^{e_{\mathrm{gr}}(P)} \le
+  \omega^{e_{\mathrm{cl}}(P)} \le o(L(P)) \le \omega^{e_{\mathrm{fo}}(P)}.
+\end{equation}
+Since $\xi \mapsto \omega^\xi$ is strictly increasing and normal exponent
+polynomials are uniquely determined by their ordinal value, \eqref{eq:four-cycle} forces both
+$e_{\mathrm{fo}}(P) = e_{\mathrm{gr}}(P) = e_{\mathrm{cl}}(P)$ and
+$o(L(P)) = \omega^{e_{\mathrm{gr}}(P)}$. The downward-closure identity
+${\downarrow}L(P) = L(W(P))$ follows by induction on $P$:
+${\downarrow}(L_1 \cdot L_2) = {\downarrow}L_1 \cdot {\downarrow}L_2$,
+${\downarrow}\{c\} = c^{\le 1}$, and for any strongly connected component $K$
+with $p, p' \in K$, every word in $L_{p, p'}(\Delta, K)$ uses only letters of
+$\Sigma_\Delta(K)$, while concatenating closed walks through every internal
+edge of $K$ embeds any word of $\Sigma_\Delta(K)^*$.
+
+\subsection{Greedy fixed point and non-spanning split}\label{subsec:greedy-split}
+
+Let $J_{\mathrm{gr}}(P, r_0)$ denote the indices selected when the greedy rule
+runs from rank $n$ down to $r_0 \ge 1$. Then $J_{\mathrm{gr}}(P, r_0)$ is
+pairwise $\perp_P$-independent and is uniquely characterized by the fixed-point
+property: for every $i < \ell$ with $\rk(A_i) \ge r_0$, one has
+$i \in J_{\mathrm{gr}}(P, r_0)$ if and only if $i \perp_P k$ for all
+$k \in J_{\mathrm{gr}}(P, r_0)$ preceding $i$ in the greedy priority order
+($\rk(A_k) > \rk(A_i)$, or $\rk(A_k) = \rk(A_i)$ and $k < i$). In particular,
+$e_{\mathrm{gr}}(P) = \wt_P(J_{\mathrm{gr}}(P, 1)) \le e_{\mathrm{cl}}(P)$, and
+filtering $J_{\mathrm{gr}}(P, 1)$ to rank $\ge r_0$ equals
+$J_{\mathrm{gr}}(P, r_0)$, of weight $(e_{\mathrm{gr}}(P))_{\ge r_0 - 1}$.
+
+We prove $e_{\mathrm{fo}}(P) \le e_{\mathrm{gr}}(P)$ by strong induction on
+$\ell = |P|$. If $P$ has no component atoms, both are $0$. Suppose next that
+the spanning set
+$S_{\mathrm{sp}} = \{i < \ell : \rk(A_i) \ge 1,\; \alpha(P) \subseteq
+\alpha(A_i)\}$ is nonempty of maximum rank $R \ge 1$ (where
+$\alpha(P) = \bigcup_{m < \ell} \alpha(A_m)$), and let
+$i_* = \min\{i \in S_{\mathrm{sp}} : \rk(A_i) = R\}$. Let $\{P_g\}$ be the gap
+subchains obtained by removing $S_{\mathrm{sp}}$; each has $|P_g| < \ell$, and
+$\perp_{P_g}$ coincides with $\perp_P$ on shifted indices. For
+$K_R = J_{\mathrm{gr}}(P, R)$: (1) every $k \in K_R$ with $\rk(A_k) > R$ lies
+outside $S_{\mathrm{sp}}$ and thus satisfies $\alpha(P) \not\subseteq
+\alpha(A_k)$, giving $i_* \perp_P k$, so $i_* \in K_R$ by minimality of $i_*$;
+(2) no $j \in S_{\mathrm{sp}} \setminus \{i_*\}$ lies in $K_R$, as
+$\rk(A_j) \le R$ (with $i_* < j$ if equal) and
+$U(i_*, j) \subseteq \alpha(P) \subseteq \alpha(A_{i_*}) \cap \alpha(A_j)$; and
+(3) shifting $K_R \cap P_g$ equals $J_{\mathrm{gr}}(P_g, R)$, since any failure
+of $x \perp_P k$ between $x \in P_g$ ($\rk(A_x) \ge R$) and $k \in P_{g'}$
+($g \ne g'$) with $\rk(A_k) \ge \rk(A_x)$ would cross some
+$j \in S_{\mathrm{sp}}$ and force $\alpha(P) = \alpha(A_j) \subseteq U(x, k)
+\subseteq \alpha(A_k)$, putting $k \in S_{\mathrm{sp}}$. Hence
+$K_R = \{i_*\} \sqcup \bigsqcup_g (K_R \cap P_g)$ and
+\begin{equation}\label{eq:span-greedy}
+\begin{aligned}
+(e_{\mathrm{gr}}(P))_{\ge R - 1}
+  &= \omega^{R - 1} \oplus \bigoplus_g (e_{\mathrm{gr}}(P_g))_{\ge R - 1} \\
+  &\ge \omega^{R - 1} \oplus
+    \biggl(\bigoplus_g e_{\mathrm{fo}}(P_g)\biggr)_{\ge R - 1}
+  = e_{\mathrm{fo}}(P),
+\end{aligned}
+\end{equation}
+yielding $e_{\mathrm{fo}}(P) \le (e_{\mathrm{gr}}(P))_{\ge R - 1} \le
+e_{\mathrm{gr}}(P)$.
+
+Now suppose $S_{\mathrm{sp}} = \emptyset$ and $P$ has at least one component
+atom, so $K = J_{\mathrm{gr}}(P, 1) \ne \emptyset$ and $\ell \ge 2$. For each $k < \ell$,
+let $[L_k, R_k]$ be the maximal $\alpha(A_k)$-interval containing $k$:
+$\alpha(A_m) \subseteq \alpha(A_k)$ for all $m \in [L_k, R_k]$,
+$L_k > 0 \implies \alpha(A_{L_k - 1}) \not\subseteq \alpha(A_k)$, and
+$R_k + 1 < \ell \implies \alpha(A_{R_k + 1}) \not\subseteq \alpha(A_k)$. Thus,
+for $x \ne k$ with $\rk(A_x) \le \rk(A_k)$, failure of $x \perp_P k$ is
+equivalent to $x \in [L_k, R_k]$ together with
+($\rk(A_x) = \rk(A_k) \implies k \in [L_x, R_x]$).
+
+\begin{lemma}[Non-Spanning Greedy Split]\label{lem:greedy-split}
+If $S_{\mathrm{sp}} = \emptyset$ and $K = J_{\mathrm{gr}}(P, 1) \ne \emptyset$,
+there exists a cut $1 \le s < \ell$ with
+$K = J_{\mathrm{gr}}(P_{< s}, 1) \sqcup (s + J_{\mathrm{gr}}(P_{\ge s}, 1))$,
+and hence
+$e_{\mathrm{gr}}(P) = e_{\mathrm{gr}}(P_{< s}) \oplus e_{\mathrm{gr}}(P_{\ge s})$.
+\end{lemma}
+
+\begin{proof}
+Passing to duplicate-free atom alphabets, choose $k_* \in K$ maximizing
+$|\alpha(A_k)|$ and, among ties, maximizing $r_* = \rk(A_k)$. Two immediate
+consequences hold: (i) every $j \in K \cap [L_{k_*}, R_{k_*}]$ has
+$\rk(A_j) \ge r_*$ (else $j \perp_P k_*$ fails); and (ii) no
+$j \in K \setminus \{k_*\}$ satisfies $k_* \in [L_j, R_j]$, since that would
+imply $\alpha(A_{k_*}) \subseteq \alpha(A_j)$, hence
+$\alpha(A_j) = \alpha(A_{k_*})$ and $\rk(A_j) \le r_*$ by maximality of
+$(|\alpha(A_{k_*})|, r_*)$, forcing
+$U(j, k_*) \subseteq \alpha(A_j) = \alpha(A_{k_*})$ against $j \perp_P k_*$.
+
+Since $k_* \notin S_{\mathrm{sp}}$, either $L_{k_*} > 0$ or
+$R_{k_*} + 1 < \ell$. Consider first the case $L_{k_*} > 0$. Call $j \in K$
+\emph{strong} if either $\rk(A_j) > r_*$, or $\rk(A_j) = r_*$ and
+$j \ge L_{k_*}$. Starting at $s = L_{k_*} \in [1, k_*]$, whenever there exists
+a strong $j \in K$ with $j < k_*$ and $L_j < s \le R_j$, property~(ii) forces
+$R_j < k_*$, and we replace $s$ by $R_j + 1$. Because $s$ strictly increases
+within $[L_{k_*}, k_*]$, the process terminates at a cut
+$s \in [L_{k_*}, k_*]$ (so $1 \le s < \ell$) satisfying: (a) for every
+$x \in [L_{k_*}, s)$ there exists a strong $j_0 \in K$ with $j_0 < s$ and
+$x \in [L_{j_0}, R_{j_0}]$ (the witness of the step advancing past $x$);
+(b) no strong $j \in K$ has $j < s \le R_j$; and (c) no $j \in K$ has
+$L_j < s \le j < k_*$ (any such $j$ lies in $[L_{k_*}, R_{k_*}]$, is strong by
+(i), and satisfies $s \le R_j$).
+
+We claim that whenever $x < \ell$ and $j \in K$ lie on opposite sides of $s$
+with $\rk(A_x) \le \rk(A_j)$ and $\neg(x \perp_P j)$, there exists $j' \in K$
+on the \emph{same} side of $s$ as $x$ with strict inequality
+$\rk(A_x) < \rk(A_{j'})$ and $\neg(x \perp_P j')$.
+\begin{itemize}[leftmargin=2em]
+\item If $x < s \le j$: since $L_j \le x < s$, property~(c) rules out
+$j < k_*$ and property~(ii) rules out $j > k_*$ (as $k_* \in [x, j] \subseteq
+[L_j, R_j]$), so $j = k_*$, $x \in [L_{k_*}, s)$, and $\rk(A_x) \le r_*$. By
+(a), pick a strong $j_0 \in K$ with $j_0 < s$ and $x \in [L_{j_0}, R_{j_0}]$,
+so $\rk(A_{j_0}) \ge r_* \ge \rk(A_x)$. If $\rk(A_x) < \rk(A_{j_0})$, then
+$j' = j_0$ satisfies $\neg(x \perp_P j_0)$. Otherwise
+$\rk(A_x) = r_* = \rk(A_{j_0})$, so $L_{k_*} \le j_0 < k_*$ and
+$k_* \in [L_x, R_x]$; every letter of $U(j_0, k_*)$ lies in $\alpha(A_{k_*})
+\subseteq \alpha(A_x) \subseteq \alpha(A_{j_0})$, putting
+$k_* \in [L_{j_0}, R_{j_0}]$ against~(ii).
+\item If $j < s \le x$: by (b), $j$ is not strong, so either $\rk(A_j) < r_*$,
+or $\rk(A_j) = r_*$ and $j < L_{k_*}$; in particular $\rk(A_x) \le r_*$.
+Moreover $R_j \le R_{k_*}$ (if $R_j > R_{k_*}$, then $j < L_{k_*}$ gives
+$k_* \in [L_j, R_j]$ against~(ii), while $j \ge L_{k_*}$ gives
+$\alpha(A_{R_{k_*} + 1}) \subseteq \alpha(A_j) \subseteq \alpha(A_{k_*})$), so
+$x \in [L_{k_*}, R_{k_*}]$. If $\rk(A_x) < r_*$, then $j' = k_* \ge s$ gives
+$\neg(x \perp_P k_*)$. Otherwise $\rk(A_x) = \rk(A_j) = r_*$ and
+$j < L_{k_*} \le x$, so $L_{k_*} - 1 \in [j, x] \subseteq [L_x, R_x]$ and
+$\alpha(A_{L_{k_*} - 1}) \subseteq \alpha(A_x) \subseteq \alpha(A_{k_*})$,
+contradicting the definition of $L_{k_*}$.
+\end{itemize}
+When $L_{k_*} = 0$ and $R_{k_*} + 1 < \ell$, applying the same construction to
+the reversed chain $P^{\mathrm{rev}}$ (where $\perp_{P^{\mathrm{rev}}}$ agrees
+with $\perp_P$ and the reflected cut is $s = \ell - s'$) gives the identical
+strict-rank same-side blocker property. Because $\rk(A_x) < \rk(A_{j'})$
+ensures that $j'$ precedes $x$ in the greedy priority order regardless of
+index order, both $K \cap [0, s)$ and $(K \cap [s, \ell)) - s$ satisfy the
+greedy fixed-point criterion on $P_{< s}$ and $P_{\ge s}$, proving the lemma.
+\end{proof}
+
+Applying the induction hypothesis to the cut $s$ of
+Lemma~\ref{lem:greedy-split} yields
+$e_{\mathrm{fo}}(P) \le e_{\mathrm{fo}}(P_{< s}) \oplus e_{\mathrm{fo}}(P_{\ge s})
+\le e_{\mathrm{gr}}(P_{< s}) \oplus e_{\mathrm{gr}}(P_{\ge s}) =
+e_{\mathrm{gr}}(P)$, completing $e_{\mathrm{fo}}(P) \le e_{\mathrm{gr}}(P)$.
+
+\subsection{Spanning-split upper bound}\label{subsec:forest-upper}
+
+We prove $o(L(P)) \le \omega^{e_{\mathrm{fo}}(P)}$ by strong induction on
+$\ell = |P|$. If $P$ has no component atoms, $L(P)$ is a singleton and
+$o(L(P)) = 1 = \omega^0$. If $S_{\mathrm{sp}} = \emptyset$, pick
+$1 \le s < \ell$ minimizing
+$e_{\mathrm{fo}}(P_{< s}) \oplus e_{\mathrm{fo}}(P_{\ge s})$; since
+$L(P) = L(P_{< s}) \cdot L(P_{\ge s})$, Theorem~\ref{thm:calc} gives
+$o(L(P)) \le \omega^{e_{\mathrm{fo}}(P)}$.
+
+Suppose now $S_{\mathrm{sp}} = \{j_1 < \dots < j_t\} \ne \emptyset$ has maximum
+rank $R \ge 1$, with complementary gap subchains $P_0, \ldots, P_t$, so
+$L(P) = L(P_0) \cdot L(A_{j_1}) \cdot L(P_1) \cdot \dots \cdot L(A_{j_t}) \cdot L(P_t)$
+and
+$e_{\mathrm{fo}}(P) = (\gamma)_{\ge R - 1} \oplus \omega^{R - 1}$ for
+$\gamma = \bigoplus_{g = 0}^t e_{\mathrm{fo}}(P_g)$. Split
+$\gamma = (\gamma)_{\ge R - 1} + \gamma_{\mathrm{lo}}$ with
+$\gamma_{\mathrm{lo}} < \omega^{R - 1}$, so
+$(\gamma)_{\ge R - 1} \oplus \gamma_{\mathrm{lo}} = \gamma$. For each spanning
+atom $A_{j_m}$, Theorem~\ref{thm:scc} gives
+$o(L(A_{j_m})) = \omega^{\omega^{\rk(A_{j_m}) - 1}} \le \omega^{\omega^{R - 1}}$,
+and every $x \in L(P)$ embeds into a single word $z_m \in L(A_{j_m})$ because
+$\alpha(A_{j_m}) = \alpha(P)$ and $A_{j_m}$ is strongly connected. Thus any
+word of $L(P)_{\not\succeq x}$ avoids $z_m$ in its $A_{j_m}$-factor for every
+$1 \le m \le t$:
+\begin{equation}\label{eq:span-avoid}
+L(P)_{\not\succeq x} \subseteq L(P_0) \cdot L(A_{j_1})_{\not\succeq z_1}
+  \cdot L(P_1) \cdot \dots \cdot L(A_{j_t})_{\not\succeq z_t} \cdot L(P_t).
+\end{equation}
+For each $m$, $o(L(A_{j_m})_{\not\succeq z_m}) < \omega^{\omega^{R - 1}}$, so
+there exist $\sigma_m < \omega^{R - 1}$ and a finite cover of
+$L(A_{j_m})_{\not\succeq z_m}$ by subsets of ordinal $\le \omega^{\sigma_m}$.
+By the induction hypothesis, $o(L(P_g)) \le \omega^{e_{\mathrm{fo}}(P_g)}$.
+Distributing the finite covers in~\eqref{eq:span-avoid} covers
+$L(P)_{\not\succeq x}$ by finitely many products each of ordinal at most
+$\omega^{\gamma \oplus \sigma}$, where
+$\sigma = \bigoplus_{m = 1}^t \sigma_m < \omega^{R - 1}$. Since
+$\gamma_{\mathrm{lo}} \oplus \sigma < \omega^{R - 1}$,
+\begin{equation}\label{eq:span-exp-lt}
+\gamma \oplus \sigma
+  = (\gamma)_{\ge R - 1} \oplus (\gamma_{\mathrm{lo}} \oplus \sigma)
+  < (\gamma)_{\ge R - 1} \oplus \omega^{R - 1}
+  = e_{\mathrm{fo}}(P),
+\end{equation}
+so $o(L(P)_{\not\succeq x}) < \omega^{e_{\mathrm{fo}}(P)}$ for every
+$x \in L(P)$, proving $o(L(P)) \le \omega^{e_{\mathrm{fo}}(P)}$.
+
+\subsection{Pin cancellation and clique lower bound}\label{subsec:clique-lower}
+
+\begin{lemma}[Left and Right Pin Cancellation]\label{lem:pin-cancel}
+Let $\sigma$ be a sequence of $m$ word pairs $(v_1, p_1), \ldots, (v_m, p_m)$ and let
+$h, X, Y$ be words such that \textup{(i)} every letter of $v_k$ occurs in $p_k$
+for all $1 \le k \le m$, and \textup{(ii)} whenever $v_k \ne \varepsilon$,
+there exists a letter $c \notin p_k$ occurring in $p_{k + 1} \dots p_m \, h$.
+Write $\Pi(\sigma) = p_1 \dots p_m$ and
+$\widehat{\Pi}(\sigma) = v_1 p_1 \dots v_m p_m$. If
+$\Pi(\sigma) \, h \, X \preceq \widehat{\Pi}(\sigma) \, h \, Y$, then
+$X \preceq \Pi(\sigma) \, h \, Y$. Dually, if \textup{(i)} holds and whenever
+$v_k \ne \varepsilon$ some letter $c \notin p_k$ occurs in
+$h \, p_1 \dots p_{k - 1}$, then
+$X \, h \, p_1 \dots p_m \preceq Y \, h \, p_1 v_1 \dots p_m v_m$ implies
+$X \preceq Y \, h \, \Pi(\sigma)$.
+\end{lemma}
+
+\begin{proof}
+Note first that if $c \notin u$ and $a \, c \, b \preceq u \, c \, w$, then
+$b \preceq w$ (first-occurrence cancellation). We prove by strong induction on
+$m = |\sigma|$ that for every word $d$ satisfying either $d = \varepsilon$ or
+$\exists c \notin d$ with $c \in \Pi(\sigma) \, h$, the relation
+$\Pi(\sigma) \, h \, X \preceq d \, \widehat{\Pi}(\sigma) \, h \, Y$ implies
+$X \preceq \Pi(\sigma) \, h \, Y$.
+
+If $d = \varepsilon$ and $m = 0$, canceling $h$ in $h \, X \preceq h \, Y$
+gives $X \preceq Y \preceq h \, Y$. If $d = \varepsilon$ and $m \ge 1$, set
+$\sigma' = ((v_2, p_2), \ldots, (v_m, p_m))$: when $v_1 = \varepsilon$, cancel
+$p_1$ and apply the induction hypothesis to $\sigma'$ with $d' = \varepsilon$;
+when $v_1 \ne \varepsilon$, (ii) gives $c \notin p_1$ in $\Pi(\sigma') \, h$
+with $c \notin v_1 p_1$ by~(i), so dropping $p_1$ on the left and applying the
+induction hypothesis to $\sigma'$ with $d' = v_1 p_1$ suffices.
+
+Suppose instead $c \notin d$ and $c \in \Pi(\sigma) \, h$. If $c \notin p_k$
+for all $k$, then $c \in h$ and $c \notin v_k$ for all $k$ by~(i); writing
+$h = h_1 \, c \, h_2$ with $c \notin h_1$ yields $c \notin d \,
+\widehat{\Pi}(\sigma) \, h_1$, so first-occurrence cancellation gives
+$h_2 \, X \preceq h_2 \, Y$ and $X \preceq Y \preceq \Pi(\sigma) \, h \, Y$.
+Otherwise let $k \in \{1, \ldots, m\}$ be least with $c \in p_k$, put
+$\sigma'' = ((v_{k + 1}, p_{k + 1}), \ldots, (v_m, p_m))$, and write
+$p_k = l \, c \, r$ with $c \notin l$, noting $c \notin v_j p_j$ for all
+$j < k$. If $v_k = \varepsilon$, first-occurrence cancellation and prefix
+cancellation of $r$ reduce to $\sigma''$ with $d' = \varepsilon$. If
+$v_k \ne \varepsilon$, write $v_k p_k = l' \, c \, r'$ with $c \notin l'$;
+first-occurrence cancellation and dropping $r$ on the left give
+$\Pi(\sigma'') \, h \, X \preceq r' \, \widehat{\Pi}(\sigma'') \, h \, Y$, and
+(ii) supplies $c' \notin p_k$ in $\Pi(\sigma'') \, h$ with $c' \notin r'$
+by~(i), reducing to $\sigma''$ with $d' = r'$. Taking $d = \varepsilon$ proves
+the left claim, and word reversal yields the right claim.
+\end{proof}
+
+\begin{proof}[Proof of $\omega^{e_{\mathrm{cl}}(P)} \le o(L(P))$ and Theorem~\ref{thm:chain}]
+For each component atom $A_i = (K_i, p_i, p_i')$ with $\rk(A_i) \ge 1$, fix pin
+loops $\pi_i^L \in L_{p_i, p_i}(\Delta, K_i)$ and
+$\pi_i^R \in L_{p_i', p_i'}(\Delta, K_i)$ each containing every letter of
+$\alpha(A_i)$, so $\pi_i^L \, v \, \pi_i^R \in L(A_i)$ whenever
+$v \in L(A_i)$; for every atom $A_i$, fix also $u_i^0 \in L(A_i)$ with
+$\alphset(u_i^0) = \alpha(A_i)$. We prove by induction on $|J|$ that for every
+duplicate-free pairwise $\perp_P$-independent subset
+$J \subseteq \{i < \ell : \rk(A_i) \ge 1\}$ and any frozen words
+$u_i \in L(A_i)$ with $\alphset(u_i) = \alpha(A_i)$ for $i \notin J$, setting
+$\beta_J = \wt_P(J)$, there exists $\Phi : \omega^{\beta_J} \to L(P)$ of the
+form $\Phi(\zeta) = w_0(\zeta) \dots w_{\ell - 1}(\zeta)$ with
+$w_i(\zeta) = u_i$ for $i \notin J$,
+$w_i(\zeta) = \pi_i^L \, y_i(\zeta) \, \pi_i^R$ ($y_i(\zeta) \in L(A_i)$) for
+$i \in J$, and $\zeta_1 < \zeta_2 \implies \Phi(\zeta_2) \not\preceq
+\Phi(\zeta_1)$.
+
+For $|J| = 0$, the constant word $u_0 \dots u_{\ell - 1}$ handles
+$\omega^0 = 1$. For $|J| \ge 1$, pick $j \in J$ minimizing
+$r_j = \rk(A_j) \ge 1$ and, among rank-$r_j$ indices in $J$, maximizing
+$|\alpha(A_j)|$, and set $J' = J \setminus \{j\}$. Every monomial of
+$\beta_{J'} = \wt_P(J')$ has degree $\ge r_j - 1$, so
+$\beta_J = \beta_{J'} \oplus \omega^{r_j - 1} = \beta_{J'} + \omega^{r_j - 1}$
+and $\omega^{\beta_J} = \omega^{\beta_{J'}} \cdot \omega^{\omega^{r_j - 1}}$,
+realized by pairs $(\xi, \eta) \in \omega^{\omega^{r_j - 1}} \times
+\omega^{\beta_{J'}}$ ordered by $\xi$ first and $\eta$ second. Form the pin
+frames $G = q_0 \dots q_{j - 1} \, \pi_j^L$ and
+$H = \pi_j^R \, q_{j + 1} \dots q_{\ell - 1}$, where $q_i = \pi_i^R$ (for
+$i < j$, $i \in J'$), $q_i = \pi_i^L$ (for $i > j$, $i \in J'$), and
+$q_i = u_i$ (for $i \notin J'$). Lemma~\ref{lem:robust-scc} furnishes
+$f_j : \omega^{\omega^{r_j - 1}} \to L(A_j)$ with padding budget $|G| + |H|$.
+For each $\xi$, freeze index $j$ to
+$u_j(\xi) = \pi_j^L \, f_j(\xi) \, \pi_j^R$ (of alphabet $\alpha(A_j)$), apply
+the induction hypothesis to $J'$ to obtain $\Psi_\xi : \omega^{\beta_{J'}} \to
+L(P)$, and set $\Phi(\xi, \eta) = \Psi_\xi(\eta)$.
+
+Suppose $(\xi_1, \eta_1) < (\xi_2, \eta_2)$ and
+$\Phi(\xi_2, \eta_2) \preceq \Phi(\xi_1, \eta_1)$. The case $\xi_1 = \xi_2$
+contradicts the hypothesis on $\Psi_{\xi_1}$, so $\xi_1 < \xi_2$. Every
+$k \in J'$ with $k < j$ satisfies $U(k, j) \not\subseteq \alpha(A_k)$:
+directly from~\eqref{eq:chain-indep} if $\rk(A_k) > r_j$, and when
+$\rk(A_k) = r_j$ because $|\alpha(A_k)| \le |\alpha(A_j)|$ prevents
+$\alpha(A_j) \subseteq U(k, j) \subseteq \alpha(A_k)$ from holding without
+$\alpha(A_k) = \alpha(A_j)$, which would violate~\eqref{eq:chain-indep}.
+Symmetrically, every $k \in J'$ with $k > j$ satisfies
+$U(j, k) \not\subseteq \alpha(A_k)$. Since
+$G \, f_j(\xi_2) \, H \preceq \Phi(\xi_2, \eta_2) \preceq \Phi(\xi_1, \eta_1)$,
+applying the left half of Lemma~\ref{lem:pin-cancel} on $0 \le i < j$ (with
+$h = \pi_j^L$, $(v_i, p_i) = (\pi_i^L \, y_i(\xi_1, \eta_1), \pi_i^R)$ for
+$i \in J'$, and $(\varepsilon, u_i)$ for $i \notin J'$) and then the right half
+on $j < i < \ell$ (with $h = \pi_j^R$, $(v_i, p_i) = (y_i(\xi_1, \eta_1) \,
+\pi_i^R, \pi_i^L)$ for $i \in J'$, and $(\varepsilon, u_i)$ for $i \notin J'$)
+yields $f_j(\xi_2) \preceq G \, f_j(\xi_1) \, H$, contradicting
+Lemma~\ref{lem:robust-scc}. Taking the maximum over all independent $J$ closes
+\eqref{eq:four-cycle}.
+\end{proof}
+
+\section{Simple Word Products, Ideal Peeling, and NFA Condensation}\label{sec:peel}
+
+\subsection{Directedness, primality, and two-pointer inclusion}\label{subsec:wp}
+
+A \emph{simple word product} $W = (B_0, \ldots, B_{k - 1})$ consists of atoms
+$B_i$ of the form $c^{\le 1} = \{\varepsilon, c\}$ ($c \in [n]$) or $S^*$
+($S \subseteq [n]$), and is \emph{valid} if every star atom has
+$S \ne \emptyset$; its downward-closed language is
+$L(W) = L(B_0) \cdot \dots \cdot L(B_{k - 1})$~\cite{FGL20,KP92}. Every $L(W)$
+is \emph{directed}: given $u_1, \ldots, u_r \in L(W)$, induction on $W$ finds
+$w \in L(W)$ with $u_i \preceq w$ for all $i$ (choosing $c$ on $c^{\le 1}$ and
+concatenating factors on $S^*$). Hence $L(W)$ is \emph{prime}: if
+$L(W) \not\subseteq L(Q_b)$ for $1 \le b \le s$, picking
+$u_b \in L(W) \setminus L(Q_b)$ and a common upper bound $w \in L(W)$ gives
+$w \in L(W) \setminus \bigcup_{b = 1}^s L(Q_b)$.
+
+Define the two-pointer scan $\subop(P, Q) \in \{\mathrm{true}, \mathrm{false}\}$
+by $\subop([], Q) = \mathrm{true}$, $\subop(B :: P, []) = \mathrm{false}$, and
+on $(B :: P, C :: Q)$:
+\begin{itemize}[leftmargin=2em]
+\item for $(c^{\le 1}, d^{\le 1})$: return $\subop(P, Q)$ if $c = d$, else
+$\subop(B :: P, Q)$;
+\item for $(c^{\le 1}, T^*)$: return $\subop(P, C :: Q)$ if $c \in T$, else
+$\subop(B :: P, Q)$;
+\item for $(S^*, d^{\le 1})$: return $\subop(B :: P, Q)$;
+\item for $(S^*, T^*)$: return $\subop(P, C :: Q)$ if $S \subseteq T$, else
+$\subop(B :: P, Q)$.
+\end{itemize}
+Every recursive call decreases $|P| + |Q|$ by $1$, so $|P| + |Q|$ steps
+suffice. For valid $P$, induction on $|P| + |Q|$ establishes
+$\subop(P, Q) = \mathrm{true} \iff L(P) \subseteq L(Q)$: matching steps use
+$c^{\le 1} \cdot T^* = T^*$ ($c \in T$) and $S^* \cdot T^* = T^*$
+($S \subseteq T$), while skipping steps note that for $(S^*, d^{\le 1})$ any
+$a \in S$ and $u \in L(P)$ satisfy $a^2 u \in L(S^* :: P)$, forcing
+$a u \in L(Q)$; for $(S^*, T^*)$ with $a \in S \setminus T$, any
+$a u \in L(S^* :: P)$ leaves $T^*$ before reading $a$, forcing $u \in L(Q)$;
+and for $(c^{\le 1}, d^{\le 1})$ with $c \ne d$ or $(c^{\le 1}, T^*)$ with
+$c \notin T$, any $c u \in L(c^{\le 1} :: P)$ forces $c u \in L(Q)$. Setting
+$P \equiv Q$ when $\subop(P, Q) \wedge \subop(Q, P)$ decides $L(P) = L(Q)$.
+
+\subsection{Class merging, batch peeling, and NFA condensation}\label{subsec:thm4}
+
+\begin{proof}[Proof of Theorem~\ref{thm:peel}]
+Let $\{(W_i, e_i, L_i)\}_{i = 1}^N$ be a finite family over bounded alphabets
+with each $W_i$ valid, each $e_i$ normal, ${\downarrow}L_i = L(W_i)$, and
+$o(L_i) = \omega^{\eval(e_i)}$ (abbreviated $\omega^{e_i}$).
+
+\emph{Step~1 (Merging $\equiv$-classes).} Partition and merge by $\equiv$ to form
+the class list $\mathcal{C} = [(W_1', f_1), \ldots, (W_r', f_r)]$ with pairwise distinct
+$L(W_a')$, $f_a = \max\{e_i : W_i \equiv W_a'\}$, and merged languages
+$M_a = \bigcup_{W_i \equiv W_a'} L_i$. Then ${\downarrow}M_a = L(W_a')$ and
+$o(M_a) \ge \omega^{f_a}$. Conversely, for any $x \in M_a$ and any $i$ with
+$W_i \equiv W_a'$, we have $x \in L(W_a') = {\downarrow}L_i$, so choosing
+$y_i \in L_i$ with $x \preceq y_i$ gives
+$o((L_i)_{\not\succeq x}) \le o((L_i)_{\not\succeq y_i}) < \omega^{e_i} \le
+\omega^{f_a}$, and therefore
+\begin{equation}\label{eq:class-merge}
+o\bigl((M_a)_{\not\succeq x}\bigr)
+  \le \bigoplus_{W_i \equiv W_a'} o\bigl((L_i)_{\not\succeq x}\bigr)
+  < \omega^{f_a}
+\end{equation}
+by additive indecomposability (including $f_a = 0$), forcing
+$o(M_a) = \omega^{f_a}$ with multiplier~$1$ even when multiple chains share
+exponent $f_a$.
+
+\emph{Step~2 (Batch peeling of maximum-exponent classes).} Define
+$\peel(\mathcal{C})$ recursively: $\peel([]) = []$, and for
+$\mathcal{C} \ne []$, set $e = \max_{(W, f) \in \mathcal{C}} f$,
+$\mathcal{C}_{\max} = [(W, f) \in \mathcal{C} : f = e]$ (of length $m \ge 1$),
+and $\mathcal{C}_{\mathrm{rem}} = [(W, f) \in \mathcal{C} :
+\forall (W_*, e) \in \mathcal{C}_{\max},\; \neg\subop(W, W_*)]$, returning
+$(e, m) :: \peel(\mathcal{C}_{\mathrm{rem}})$. Every $(W, f) \in
+\mathcal{C}_{\mathrm{rem}}$ has $f < e$, so $|\mathcal{C}_{\mathrm{rem}}| <
+|\mathcal{C}|$ and $\peel(\mathcal{C})$ is strictly normal. Distinct classes in
+$\mathcal{C}_{\max}$ both contribute to $m$ even when $L(W_1^*) \subsetneq
+L(W_2^*)$, as in $a^* \cup a^* b$ where $(a^*, 1)$ and $(a^* b^{\le 1}, 1)$
+produce $\omega \cdot 2$.
+
+Given any finite obstacle list $\mathcal{Q}$ with $L(W) \not\subseteq L(Q)$ for
+all $(W, f) \in \mathcal{C}$ and $Q \in \mathcal{Q}$, write
+$Z = \bigcup_{Q \in \mathcal{Q}} L(Q)$, $M_W^\circ = M_W \setminus Z$, and
+$U^\circ = \bigcup_{(W, f) \in \mathcal{C}} M_W^\circ$. By primality of $L(W)$
+and cofinal invariance (Theorem~\ref{thm:calc}), each $M_W^\circ$ retains
+$o(M_W^\circ) = \omega^f$. We prove $o(U^\circ) = \eval(\peel(\mathcal{C}))$ by
+induction on $|\mathcal{C}|$ (with $\mathcal{Q} = []$ giving the theorem). For
+$\mathcal{C} \ne []$, set $Y = \bigcup_{(W_*, e) \in \mathcal{C}_{\max}} L(W_*)$
+and split $U^\circ$ into its downward-closed part $D = U^\circ \cap Y$ and
+$R = U^\circ \setminus Y = \bigcup_{(W, f) \in \mathcal{C}_{\mathrm{rem}}}
+(M_W \setminus (Z \cup Y))$. By the induction hypothesis with obstacle list
+$\mathcal{Q} \cup \{W_* : (W_*, e) \in \mathcal{C}_{\max}\}$,
+$o(R) = \eval(\peel(\mathcal{C}_{\mathrm{rem}})) = \rho < \omega^e$.
+
+For the upper bound, cover $D$ by the slices
+$S_{W_*} = M_{W_*}^\circ \cup \bigcup_{f < e} (M_W^\circ \cap L(W_*))$ over
+$(W_*, e) \in \mathcal{C}_{\max}$. Every $x \in S_{W_*} \subseteq L(W_*) =
+{\downarrow}M_{W_*}$ embeds in some $y \in M_{W_*}$, so
+$o((M_{W_*}^\circ)_{\not\succeq x}) < \omega^e$, while every $f < e$ term has
+ordinal $\le \omega^f < \omega^e$; thus $o(S_{W_*}) \le \omega^e$,
+$o(D) \le \omega^e \cdot m$, and
+\begin{equation}\label{eq:peel-upper}
+o(U^\circ) \le o(D) \oplus o(R)
+  \le (\omega^e \cdot m) \oplus \rho = \omega^e \cdot m + \rho.
+\end{equation}
+For the lower bound, $o(U^\circ) \ge o(D) + \rho$, and induction on
+$|\mathcal{B}|$ proves that the union
+$E = \bigcup_{(W_*, e) \in \mathcal{B}} (M_{W_*} \setminus Z_0)$ has
+$o(E) \ge \omega^e \cdot |\mathcal{B}|$ for any pairwise distinct
+$\mathcal{B} \subseteq \mathcal{C}_{\max}$ avoiding a finite obstacle union
+$Z_0$: select $(W_0, e) \in \mathcal{B}$ inclusion-minimal in $\mathcal{B}$, so
+every other $(W_*, e) \in \mathcal{B}' = \mathcal{B} \setminus \{(W_0, e)\}$
+satisfies $L(W_*) \not\subseteq L(W_0)$, and split $E$ into the
+downward-closed part $E \cap L(W_0) \supseteq M_{W_0} \setminus Z_0$ (ordinal
+$\ge \omega^e$) and $E \setminus L(W_0)$ (ordinal
+$\ge \omega^e \cdot (|\mathcal{B}| - 1)$ with obstacle union
+$Z_0 \cup L(W_0)$). Thus $o(D) \ge \omega^e \cdot m$ and
+$o(U^\circ) = \omega^e \cdot m + \rho$.
+
+\emph{Step~3 (Trim acyclic condensation and DFA translation).} Given
+$\mathcal{A} = (n, q, \Delta, I, F)$, drop out-of-range transitions, restrict
+to the trim state list
+$G = \{v \in [q] : \exists s \in I \cap [q],\; \exists r \in F \cap [q],\;
+s \to^* v \to^* r\}$, and condense runs recursively from $(R, p)$ ($p \in R
+\subseteq G$): form $K = \SCC_{\Delta_G}(R, p)$ and $R' = R \setminus K$,
+emitting $[]$ (or $[(K, p, r)]$ when $\Sigma_{\Delta_G}(K) \ne \emptyset$) at
+accepting exits in $K$ together with $a :: P$ (or $(K, p, s) :: a :: P$) across
+every transition $(s, a, t) \in \Delta_G$ with $s \in K$ and $t \in R'$ and
+every chain $P$ from $(R', t)$. No run leaving $K$ can re-enter $K$ in $R$, so
+$L(\mathcal{A}) = \bigcup_{P \in \mathcal{P}} L(P)$ with every $P$ valid and
+every component $K$ equal to $\SCC_{\Delta_G}([q], s)$. Reading ranks from row
+$2^n - 1$ of~\eqref{eq:dp}, forming $(W(P), e_{\mathrm{gr}}(P))$ by
+Theorem~\ref{thm:chain}, and applying Steps~1--2 yields $o(L(\mathcal{A}))$ in
+strict Cantor normal form. Any DFA code $\mathcal{D} = (n, q, \delta, s_0, F)$
+(defaulting missing or out-of-range transitions to self-loops) converts to an
+equivalent NFA code with the same accepted language.
+\end{proof}
+
+\subsection{Worked trace and complexity analysis}\label{subsec:trace}
+
+Identify $\Sigma = \{a, b, c\}$ with $[3] = \{0, 1, 2\}$ and consider the
+$10$-state NFA $\mathcal{A}_0 = (3, 10, \Delta_0, I_0, F_0)$ with
+$I_0 = \{0, 6, 8\}$, $F_0 = \{0, 3, 7, 9\}$, and $15$ transitions: component
+$K_0 = \{0, 1, 2\}$ with $(0, a, 1), (1, b, 0), (0, b, 2), (2, a, 0)$, bridge
+$(0, c, 3)$, and component $K_1 = \{3, 4, 5\}$ with
+$(3, a, 4), (4, b, 3), (3, b, 5), (5, a, 3)$; component $K_2 = \{6\}$ with
+$(6, a, 6), (6, b, 6)$ and bridge $(6, c, 7)$ to $\{7\}$; and $\{8\}$ with
+bridge $(8, c, 9)$ to component $K_3 = \{9\}$ with $(9, a, 9), (9, b, 9)$. Thus
+$L(\mathcal{A}_0) = (ab \mid ba)^* \cup (ab \mid ba)^* c (ab \mid ba)^* \cup
+(a \mid b)^* c \cup c (a \mid b)^*$, and all $10$ states are trim. Deleting
+either $a$ or $b$ makes $K_0$ and $K_1$ acyclic, so
+$\rk(K_0) = \rk(K_1) = 1$, while $\rk(K_2) = \rk(K_3) = 2$, even though all
+four components share alphabet $\{a, b\}$. Condensation emits four valid
+chains: $P_1 = [(K_0, 0, 0)]$ with $(W_1, e_1) = (\{a, b\}^*, 1)$;
+$P_2 = [(K_0, 0, 0), c, (K_1, 3, 3)]$ with
+$(W_2, e_2) = (\{a, b\}^* c^{\le 1} \{a, b\}^*, 2)$ (since $0 \perp_{P_2} 2$);
+$P_3 = [(K_2, 6, 6), c]$ with $(W_3, e_3) = (\{a, b\}^* c^{\le 1}, \omega)$;
+and $P_4 = [c, (K_3, 9, 9)]$ with
+$(W_4, e_4) = (c^{\le 1} \{a, b\}^*, \omega)$. All four word products are
+pairwise inequivalent under $\subop$. Round~1 of $\peel$ selects
+$\mathcal{C}_{\max} = [(W_3, \omega), (W_4, \omega)]$, emits
+$\omega^\omega \cdot 2$, and deletes $W_1, W_3, W_4$, while $W_2$ survives
+because $a c b \in L(W_2) \setminus (L(W_3) \cup L(W_4))$; round~2 emits
+$\omega^2$ from $(W_2, 2)$, giving
+$o(L(\mathcal{A}_0)) = \omega^\omega \cdot 2 + \omega^2$, compared with
+$o({\downarrow}L(\mathcal{A}_0)) = o(L(W_2)) = \omega^{\omega \cdot 2}$. Adding
+state~$6$ to $F_0$ appends $P_5 = [(K_2, 6, 6)]$ with
+$(W_5, e_5) = (\{a, b\}^*, \omega)$, which merges with $(W_1, 1)$ into
+$(\{a, b\}^*, \omega)$ and raises $o(L)$ to $\omega^\omega \cdot 3 + \omega^2$.
+
+For an NFA with alphabet size $n$, $q$ states, $m = |\Delta|$ transitions, and
+$C = |\mathcal{P}|$ condensed chains (each of length $\ell \le 2 q$), Stage~1
+runs in $O(2^n q(q + m))$ time (polynomial in $q + m$ for fixed $n$), Stage~2
+runs in $O(\ell^2 n) = O(q^2 n)$ time per chain, and Stage~3 runs in
+$O(C^2 q)$ time. Every stage is a bounded-fuel structural recursion bounded in
+single exponential time $2^{O(n + q \log(q + m + 2))}$.
+
+\section{Primitive Recursiveness and Standard Representations}\label{sec:primrec}
+
+\begin{proof}[Proof of the Main Theorem]
+Instead of passing through the inductive type $\ONote$ inside the
+primitive-recursive layer, compute the Godel code of $\nu(z)$ directly on
+two-level lists via Cantor pairing, setting $\mathrm{encNat}(0) = 0$ and
+$\mathrm{encNat}(d) = \langle 0, \langle d, 0 \rangle \rangle + 1$ for
+$d \ge 1$, fold $(d, c) \mapsto \langle \mathrm{encNat}(d), \langle c,
+\mathrm{acc} \rangle \rangle + 1$ across nonzero terms of each exponent
+polynomial (matching the encoding of positive coefficients in $\enc$), and fold
+$(e, m) \mapsto \langle \mathrm{encPoly}(e), \langle m, \mathrm{acc} \rangle
+\rangle + 1$ across nonzero terms of $z$, so that
+$\mathrm{encCNF}(z) = \enc(\nu(z))$ identically. Every step of NFA evaluation
+and DFA-to-NFA conversion---Boolean list filtering and mapping, bounded
+arithmetic and bit-testing, $q$-step reachability and component extraction, the
+$2^n$-row table~\eqref{eq:dp}, fuel-$q$ acyclic condensation, the greedy chain
+fold, the $(|P| + |Q|)$-step scan $\subop$, class merging, and batch
+peeling---is built from primitive recursive combinators on coded products,
+sums, and lists. Hence both code evaluators $f_{\mathrm{NFA}}$ and
+$f_{\mathrm{DFA}}$ are primitive recursive and therefore Turing-computable, and
+for every $\mathcal{D} \in \mathrm{FinDFACode}$, Theorem~\ref{thm:peel} yields
+$o = \nu(\mathrm{computeDFA}(\mathcal{D})) \in \ONote$ satisfying $\NF(o)$,
+$\enc(o) = f_{\mathrm{DFA}}(\mathcal{D})$, and $o(L(\mathcal{D})) = \repr(o)$
+(unique by injectivity of $\enc$), and likewise for $\mathrm{FinNFACode}$.
+
+All four presentations in~\cite{Gro16} transfer directly: (1) any finite DFA
+$(\delta, s_0, F)$ over types $\alpha \simeq \mathrm{Fin}(n)$
+and $\sigma \simeq \mathrm{Fin}(q)$ with decidable $F$ tabulates into
+$\widehat{\mathcal{D}} \in \mathrm{FinDFACode}$ preserving $o(L)$; (2) any NFA
+$\mathcal{N}$ over $\alpha \simeq \mathrm{Fin}(n)$ and $\sigma$ with
+$\mathcal{P}(\sigma) \simeq \mathrm{Fin}(q)$ transfers through its subset DFA
+$\mathcal{N}.\mathrm{toDFA}$ (and directly via $\mathrm{FinNFACode}$ without
+determinization); (3) any finite monoid $M \simeq \mathrm{Fin}(m)$ with
+generator map $g : \alpha \to M$ and subset $S \subseteq M$ transfers via the
+right-multiplication DFA $((s, a) \mapsto s \cdot g(a), 1_M, S)$ recognizing
+$\{w \in \alpha^* : \prod_{a \in w} g(a) \in S\}$, alongside a computable
+evaluator on multiplication-table codes $\mathrm{FinMonoidCode}$; and (4) any
+regular expression $E$ over $\alpha$ translates by structural recursion into a
+finite-state Thompson--Glushkov NFA $\mathcal{N}(E)$ (state types
+$\emptyset$, $\mathrm{Unit}$, $\mathrm{Bool}$, $\sigma_1 \sqcup \sigma_2$ for
+sum and concatenation, and $\mathrm{Option}(\sigma_1)$ for Kleene star) with
+$L(\mathcal{N}(E)) = L(E)$, evaluating $o(L(E))$ in Cantor normal form and as a
+normal-form $\ONote$.
+\end{proof}
+
+\section{Exact Realizable Spectrum of Regular Subword Ordinals}\label{sec:spectrum}
+
+\begin{proof}[Proof of Theorem~\ref{thm:spectrum}]
+Monotonicity gives $0 = o(\emptyset) \le o(L) \le o(\Sigma^*)$ for every
+$L \subseteq \Sigma^*$. If $n = 0$, the subsets of $\Sigma^* = \{\varepsilon\}$
+are $\emptyset$ and $\{\varepsilon\}$, both rational, realizing $\{0, 1\}$.
+Assume $n \ge 1$ and identify $\Sigma = \mathrm{Fin}(n)$, so
+$o(\Sigma^*) = \omega^{\omega^{n - 1}}$ by Theorem~\ref{thm:scc}. Both $0$ and
+$\omega^{\omega^{n - 1}}$ are realized by one-state DFAs; fix
+$0 < \gamma < \omega^{\omega^{n - 1}}$. If $n = 1$, then $\gamma = k \in
+\mathbb{Z}_{\ge 1}$ is realized by $\{0^0, 0^1, \ldots, 0^{k - 1}\}$.
+
+Assume $n \ge 2$, fix the separator letter $a_* = n - 1 \in \mathrm{Fin}(n)$,
+and set $S_d = \{0, 1, \ldots, d\} \subseteq \mathrm{Fin}(n) \setminus \{a_*\}$
+for $0 \le d \le n - 2$, so $o(S_d^*) = \omega^{\omega^d}$. For any
+$0 \le e < \omega^{n - 1}$, expand $e = \sum_{j = 1}^s \omega^{d_j} \cdot c_j$
+with $n - 2 \ge d_1 > \dots > d_s \ge 0$ and list the degrees with multiplicity
+in non-increasing order $(r_1, \ldots, r_K)$ ($K = \sum_j c_j$). Set
+$L(0) = \{\varepsilon\}$ and, for $K \ge 1$,
+\begin{equation}\label{eq:prime-power-lang}
+L(e) = S_{r_1}^* \, a_* \, S_{r_2}^* \, a_* \dots a_* \, S_{r_K}^*.
+\end{equation}
+Theorem~\ref{thm:calc} gives
+$o(L(e)) \le \omega^{\omega^{r_1} \oplus \dots \oplus \omega^{r_K}} = \omega^e$,
+and inductive separated concatenation across $a_* \notin S_{r_j}$ (via
+first-occurrence cancellation on the colexicographic order of
+$\omega^\alpha \times \omega^\beta$) gives $o(L(e)) \ge \omega^e$. Note that
+every word in $L(e)$ has the same $a_*$-count $K(e) = \max(K - 1, 0)$. Now
+write $\gamma = \sum_{i = 1}^t \omega^{e_i}$ with
+$\omega^{n - 1} > e_1 \ge \dots \ge e_t \ge 0$, choose integers
+$1 \le b_1, \ldots, b_t$ so that $N_i = K(e_i) + b_i$ satisfies
+$N_1 < N_2 < \dots < N_t$, and form the rational language
+\begin{equation}\label{eq:cnf-lang}
+L_\gamma = \bigcup_{i = 1}^t L(e_i) \cdot \{a_*^{b_i}\},
+\end{equation}
+converted to a finite DFA via Section~\ref{sec:primrec}. Suffix cancellation
+gives $o(C_i) = o(L(e_i)) = \omega^{e_i}$ for $C_i = L(e_i) \cdot \{a_*^{b_i}\}$,
+so $o(L_\gamma) \le \omega^{e_1} \oplus \dots \oplus \omega^{e_t} = \gamma$.
+Conversely, every word of $C_i$ has exact $a_*$-count $N_i$, so for $i < j$ no
+word of $C_j$ embeds in any word of $C_i$; thus $C_1 \cup \dots \cup C_i$ is
+downward closed in $C_1 \cup \dots \cup C_{i + 1}$ for each $i$, yielding
+$o(L_\gamma) \ge \omega^{e_1} + \dots + \omega^{e_t} = \gamma$.
+\end{proof}
+
+\section{Subword-Avoiding Languages and Comment 2}\label{sec:avoid}
+
+\begin{proof}[Proof of Theorem~\ref{thm:avoid}]
+For part~(a), let $w = a_1 \dots a_\ell \in \Sigma^*$ with $|\Sigma| = n$. If
+$\ell = 0$, $\Av_\Sigma(\{\varepsilon\}) = \emptyset$ has ordinal $0$; if
+$\ell \ge 1$ and $n = 0$, $\Av_\Sigma(\{w\}) = \{\varepsilon\}$ has ordinal
+$1$; if $\ell \ge 1$ and $n = 1$ ($\Sigma = \{a\}$),
+$\Av_\Sigma(\{a^\ell\}) = \{a^0, \ldots, a^{\ell - 1}\}$ has ordinal $\ell$.
+Assume $n \ge 2$ and $\ell \ge 1$, and put $T_i = \Sigma \setminus \{a_i\}$, so
+$|T_i| = n - 1 \ge 1$ and $o(T_i^*) = \omega^{\omega^{n - 2}}$ by
+Theorem~\ref{thm:scc}. Greedy leftmost prefix matching gives the exact identity
+\begin{equation}\label{eq:avoid-wp}
+\Av_\Sigma(\{a_1 \dots a_\ell\})
+  = T_1^* \cdot a_1^{\le 1} \cdot T_2^* \cdot a_2^{\le 1} \dots
+    a_{\ell - 1}^{\le 1} \cdot T_\ell^*.
+\end{equation}
+Consider the full product
+\begin{equation}\label{eq:avoid-full}
+L_{\mathrm{full}} = T_1^* \, a_1 \, T_2^* \, a_2 \dots a_{\ell - 1} \, T_\ell^*
+  \subseteq \Av_\Sigma(\{w\}).
+\end{equation}
+Theorem~\ref{thm:calc} gives
+$o(L_{\mathrm{full}}) \le \omega^{\omega^{n - 2} \cdot \ell}$, while expanding
+each $a_i^{\le 1} = \{\varepsilon\} \cup \{a_i\}$ in~\eqref{eq:avoid-wp}
+expresses $\Av_\Sigma(\{w\})$ as the union of $L_{\mathrm{full}}$ (whose
+downward closure is all of $\Av_\Sigma(\{w\})$) and finitely many shorter
+products of ordinal $\le \omega^{\omega^{n - 2} \cdot (\ell - 1)}$; hence for
+every $u \in \Av_\Sigma(\{w\})$, choosing $v \in L_{\mathrm{full}}$ with
+$u \preceq v$ bounds $o(\Av_\Sigma(\{w\})_{\not\succeq u}) <
+\omega^{\omega^{n - 2} \cdot \ell}$ by additive indecomposability, giving
+$o(\Av_\Sigma(\{w\})) \le \omega^{\omega^{n - 2} \cdot \ell}$. Since
+$a_i \notin T_i$ for $1 \le i \le \ell - 1$, separated concatenation
+on~\eqref{eq:avoid-full} yields the matching lower bound
+$o(\Av_\Sigma(\{w\})) \ge o(L_{\mathrm{full}}) \ge
+\omega^{\omega^{n - 2} \cdot \ell}$, proving~\eqref{eq:avoid-single}. In
+particular, the ordinal depends only on $|w|$ and not on which letters appear
+in $w$: over $\{a, b, c\}$, $o(\Av(aaa)) = o(\Av(abc)) = \omega^{\omega \cdot
+3}$, and over $\{a, b\}$, $o(\Av(aa)) = o(\Av(ab)) = \omega^2$.
+
+For part~(b), given $F = (w_1, \ldots, w_s)$ over $[n]$, encode vectors of
+matched prefix lengths $(p_1, \ldots, p_s) \in \prod_{i = 1}^s \{0, \ldots,
+|w_i|\}$ bijectively in mixed radix into $[Q]$ with
+$Q = \prod_{i = 1}^s (|w_i| + 1)$. Start at $(0, \ldots, 0)$ (state~$0$), on
+input $a \in [n]$ increment $p_i$ if $p_i < |w_i|$ and $(w_i)_{p_i} = a$ and
+leave $p_i$ fixed otherwise, and accept when $p_i < |w_i|$ for all $i$ (so an
+empty pattern $w_i = \varepsilon$ yields the empty accepting set). Coordinatewise
+induction shows $L(\mathcal{D}_{n, F}) = \Av_{[n]}(F)$, and applying
+Theorem~\ref{thm:peel} and the Main Theorem to $\mathcal{D}_{n, F}$ computes
+$o(\Av_{[n]}(F))$ in two-level Cantor normal form and as a normal-form
+$\ONote$. Every transition either is a self-loop or strictly increases
+$\sum_i p_i$, so every nontrivial component is a singleton $\{p\}$ of rank
+$|[n] \setminus \{(w_i)_{p_i} : 1 \le i \le s\}|$, consistent with Simon's
+piecewise-testable decomposition~\cite{KS19,Sim75}. For multiple patterns,
+letter overlap enters directly: over $\{a, b, c\}$ ($Q = 9$),
+$o(\Av(ab, ba)) = o(\Av(bc, cb)) = \omega^\omega \cdot 2$,
+$o(\Av(ca, cb)) = \omega^{\omega + 1}$, and
+$o(\Av(aa, bb)) = \omega^3 \cdot 2$.
+\end{proof}
+
+\section{Word Growth Versus Subword Ordinals and Comment 1}\label{sec:growth}
+
+For $L \subseteq \mathrm{Fin}(n)^*$ and $N \in \mathbb{N}$, recall
+$c_L(N) = |\{w \in L : |w| = N\}|$ and $C_L(N) = \sum_{k = 0}^N c_L(k)$.
+
+\subsection{Equinumerous extremes and the full-base threshold}\label{subsec:growth-exp}
+
+\begin{proof}[Proof of Theorem~\ref{thm:growth}\textup{(a)--(b)}]
+For~(a), fix $n \ge 2$ and define two $n$-element block codes in
+$\mathrm{Fin}(n)^n$:
+\begin{equation}\label{eq:block-codes}
+\begin{aligned}
+B_1 &= \bigl\{c_i = (i, i + 1, \ldots, i + n - 1) \bmod n : 0 \le i < n\bigr\},\\
+B_2 &= \bigl\{a^n : a \in \mathrm{Fin}(n)\bigr\}.
+\end{aligned}
+\end{equation}
+Each code has $n$ blocks of length $n$ with distinct first letters, so
+$c_{B_1^*}(N) = c_{B_2^*}(N)$ equals $n^k$ when $N = k n$ and $0$ otherwise,
+and both $B_1^*, B_2^*$ are recognized by finite DFAs. The stutter map
+$x \mapsto x^{[n]} \in B_2^*$ preserves and reflects $\preceq$, giving
+$o(B_2^*) = o(\mathrm{Fin}(n)^*) = \omega^{\omega^{n - 1}}$. In $B_1^*$, every
+$c_i$ contains all $n$ letters and embeds in $c_0^2$, so every $u \in B_1^*$
+embeds in every $v \in B_1^*$ with at least $2 |u|$ blocks; thus
+$(B_1^*)_{\not\succeq u}$ is finite for all $u \in B_1^*$ while
+$\{c_0^k : k \ge 0\}$ is infinite, yielding $o(B_1^*) = \omega$.
+
+For~(b), given $n \ge 2$, $q \ge 1$, and $p < n q$, choose $m \ge 1$ with
+$p^{m + n} < q^{m + n} n^m$, set $M = m + n \ge n$, let
+$\sigma = (0, 1, \ldots, n - 1) \in \mathrm{Fin}(n)^n$, and take
+$L = (\mathrm{Fin}(n)^m \cdot \{\sigma\})^*$. Unique length-$M$ block
+factorization gives $c_L(k M) = n^{k m}$, so
+$q^{k M} c_L(k M) = (q^M n^m)^k > p^{k M}$ for all $k \ge 1$. Since every block
+contains all $n$ letters via $\sigma$, every $u \in L$ embeds in every
+$v \in L$ of length $\ge M |u|$, so $L_{\not\succeq u}$ is finite and
+$o(L) = \omega$. Conversely, for $n \ge 1$ and a finite DFA $\mathcal{D}$ over
+$\mathrm{Fin}(n)$, assume $L(\mathcal{D})$ is factor-universal and let $G$ be
+its finite set of trim states. Then
+$G_0 = \{s \in G : \forall z \in \mathrm{Fin}(n)^*,\; \delta^*(s, z) \in G\}$
+is nonempty: otherwise, enumerating $G = \{s_1, \ldots, s_t\}$ and appending
+for each $s_i$ a word sending $\delta^*(s_i, w_{i - 1})$ out of $G$ produces a
+word $w_t$ sending every state of $G$ outside $G$, contradicting
+$u w_t v \in L(\mathcal{D})$. Picking $s_* \in G_0$ and partitioning
+$\mathrm{Fin}(n)^*$ into the finitely many fibers
+$Z_t = \{z : \delta^*(s_*, z) = t\}$ ($t \in G_0$), Theorem~\ref{thm:calc} and
+$o(\mathrm{Fin}(n)^*) = \omega^{\omega^{n - 1}}$ give $o(Z_{t_*}) =
+\omega^{\omega^{n - 1}}$ for some $t_* \in G_0$; routing
+$s_0 \xrightarrow{u_0} s_*$ and $t_* \xrightarrow{v_0} r \in F$ embeds
+$Z_{t_*}$ into $L(\mathcal{D})$ via $z \mapsto u_0 z v_0$, proving
+$o(L(\mathcal{D})) = \omega^{\omega^{n - 1}}$. If instead $L(\mathcal{D})$
+omits some factor of length $m \ge 1$ (or is empty), then
+$c_{L(\mathcal{D})}(k m) \le (n^m - 1)^k$ for all $k \ge 0$.
+\end{proof}
+
+\subsection{Sharp polynomial cumulative-growth bound}\label{subsec:growth-poly}
+
+\begin{proof}[Proof of Theorem~\ref{thm:growth}\textup{(c)}]
+Assume $C_{L(\mathcal{D})}(N) \le C N^d$ for all $N \ge N_0$, and suppose for
+contradiction that some condensed chain $P$ of the equivalent NFA has
+$e_{\mathrm{gr}}(P) \ge d + 1$.
+
+If some component atom $(K, p, p')$ of $P$ has $\rk(K) \ge 2$, then
+\eqref{eq:scc-rank} yields $a \in \Sigma(K)$, a sub-component $K' \subseteq K$
+under $\Delta_{-a}$ of rank $\ge 1$, a state $s \in K'$, a nonempty $a$-free
+loop $u$ at $s$, a loop $v$ at $s$ containing $a$, and routing words
+$w_L, w_R$. Comparing the position of the first $a$ gives $u v \ne v u$ with
+$|u v| = |v u| = \ell_0 \ge 2$, so $(b_1, \ldots, b_k) \mapsto
+w_L z_{b_1} \dots z_{b_k} w_R$ ($z_0 = u v$, $z_1 = v u$) injects $\{0, 1\}^k$
+into $L(\mathcal{D})$, giving $C_{L(\mathcal{D})}(|w_L| + |w_R| + k \ell_0) \ge
+2^k$ and contradicting polynomial growth.
+
+Otherwise every component atom of $P$ has rank~$1$, so $|J_{\mathrm{gr}}| \ge
+d + 1$. Taking the first $k = d + 1$ chosen indices $j_1 < \dots < j_k$ gives
+$j_r \perp_P j_{r + 1}$ for $1 \le r < k$. Choose nonempty loops $y_r$ at
+$A_{j_r}$ with $\alphset(y_r) = \alpha(A_{j_r})$ and connecting words
+$x_0, \ldots, x_k$ so that
+\begin{equation}\label{eq:k-pump}
+\Pi(g_1, \ldots, g_k) = x_0 \, y_1^{g_1} \, x_1 \, y_2^{g_2} \, x_2 \dots
+  y_k^{g_k} \, x_k \in L(\mathcal{D}) \qquad (g_1, \ldots, g_k \in \mathbb{N})
+\end{equation}
+and every letter of $U(j_r, j_{r + 1})$ appears in $y_r x_r y_{r + 1}$; in
+particular, $\alphset(y_r) = \alphset(y_{r + 1})$ forces a blocker letter
+outside $\alphset(y_r)$ to occur in $x_r$. Set
+$M = \max\{1, |x_0|, \max_r |y_r|, \max_r |x_r|\}$ and $T = 5 M$, and define
+the map $\Psi : \mathbb{N}^k \to L(\mathcal{D})$ by
+$\Psi(t_1, \ldots, t_k) = \Pi(T(t_1 + 1), \ldots, T(t_k + 1))$. We show $\Psi$
+is injective by induction on $k$: pick the leftmost $r$ whose alphabet
+$A = \alphset(y_r)$ is inclusion-minimal among $\{y_1, \ldots, y_k\}$, and scan
+$\Psi(t)$ from left to right counting consecutive letters in $A$, halting with
+$(p, c)$ at the first letter outside $A$ once $c \ge T$ (or at the end of the
+word). Every $y_s$ with $s < r$ contains a letter outside $A$, so no run of
+$A$-letters before $y_r^{g_r}$ exceeds $3 M < T$ and the counter enters
+$y_r^{g_r}$ with $c_0 \le 2 M$; across $y_r^{g_r}$ it increases by
+$T(t_r + 1)|y_r| \ge T$; and immediately after $y_r^{g_r}$ it halts within a
+fixed offset $d_0 \le 2 M$ (at the end of $x_k$ if $r = k$, or at the first
+non-$A$ letter of $x_r y_{r + 1}$ if $r < k$, which exists by minimality and
+the blocker property). Thus
+\begin{equation}\label{eq:run-decode}
+T(t_r + 1)|y_r| \le c \le T(t_r + 1)|y_r| + 4 M < T(t_r + 2)|y_r|,
+\end{equation}
+so $\lfloor c / (T |y_r|) \rfloor = t_r + 1$ determines $t_r$, and
+$p - T(t_r + 1)|y_r| - d_0$ determines the exact prefix length before
+$y_r^{g_r}$, splitting $\Psi(t) = \Psi(t')$ into the $(r - 1)$-pump prefix and
+$(k - r)$-pump suffix and completing the induction. For $t \in \{0, \ldots,
+B - 1\}^{d + 1}$, $|\Psi(t)| \le K_0 B$ with
+$K_0 = M + (d + 1)(T M^2 + M)$, so $C_{L(\mathcal{D})}(K_0 B) \ge B^{d + 1}$,
+contradicting $C_{L(\mathcal{D})}(N) \le C N^d$ for large $B$. Thus
+$e_{\mathrm{gr}}(P) \le d$ for every $P$ and $o(L(\mathcal{D})) < \omega^{d + 1}$.
+
+For sharpness, when $n \ge 2$ and $d \ge 1$, the rational language
+$L_d = 0^* (1 \, 0^*)^{d - 1} \subseteq \mathrm{Fin}(n)^*$ is recognized by a
+$(d + 1)$-state DFA, satisfies $o(L_d) = \omega^d$
+by~\eqref{eq:prime-power-lang}, and has
+$C_{L_d}(N) = \binom{N + d}{d} \le (N + 1)^d$ for all $N \ge 0$.
+\end{proof}
+
+\subsection{Downward-closed languages and equinumerous pairs}\label{subsec:growth-dc}
+
+\begin{proof}[Proof of Theorem~\ref{thm:growth}\textup{(d)}]
+Given a downward-closed set $L \subseteq \mathrm{Fin}(n)^*$, its collection
+$\mathcal{F}(L) = \{w \notin L : \forall u \prec w,\; u \in L\}$ of minimal
+excluded subwords is an antichain, hence finite by Higman's lemma, and
+$L = \Av_{\mathrm{Fin}(n)}(\mathcal{F}(L))$ is recognized and evaluated by
+$\mathcal{D}_{n, F}$ (Theorem~\ref{thm:avoid}(b)).
+
+Over $\mathrm{Fin}(3) = \{0, 1, 2\}$, define the downward-closed languages
+\begin{equation}\label{eq:dc-subleading}
+L_1 = \Av_{\mathrm{Fin}(3)}(20, 21) = \{0, 1\}^* \, 2^*, \quad
+L_2 = \Av_{\mathrm{Fin}(3)}(12, 21) = \{0, 1\}^* \cup \{0, 2\}^*.
+\end{equation}
+For every $N \ge 0$, $c_{L_1}(N) = \sum_{k = 0}^N 2^k = 2^{N + 1} - 1$ and
+$c_{L_2}(N) = 2^N + 2^N - 1 = 2^{N + 1} - 1$ (with single overlap $0^N$). Yet
+$o(L_1) = \omega^{\omega + 1}$ (upper bound $\omega^{\omega \oplus 1}$ by
+Theorem~\ref{thm:calc}; lower bound by colexicographic $(u, 2^k) \mapsto u 2^k$
+since $2 \notin \{0, 1\}$), whereas $o(L_2) = \omega^\omega \cdot 2$ (upper
+bound $\omega^\omega \oplus \omega^\omega$; lower bound from the downward-closed
+part $\{0, 1\}^*$ of ordinal $\omega^\omega$ and complement
+$\{u \in \{0, 2\}^* : 2 \preceq u\}$ of ordinal $\omega^\omega$ by cofinal
+invariance).
+
+Over $\mathrm{Fin}(4) = \{0, 1, 2, 3\}$, define the downward-closed languages
+\begin{equation}\label{eq:dc-multiplier}
+\begin{aligned}
+L_1 &= \{0, 1\}^* \cup \{0, 1\}^* \{2\} \cup \{2\} \{0, 1\}^* \cup \{3\},\\
+L_2 &= \{0, 1\}^* \cup \{0, 2\}^* \cup 3^*.
+\end{aligned}
+\end{equation}
+We have $c_{L_1}(0) = c_{L_2}(0) = 1$ (on $\{\varepsilon\}$),
+$c_{L_1}(1) = c_{L_2}(1) = 4 = 2^2$ (on $\{0, 1, 2, 3\}$, where $\{3\}$
+compensates the single overlap $\{2\}$ in $L_1$), and for every $N \ge 2$,
+$c_{L_1}(N) = 2^N + 2^{N - 1} + 2^{N - 1} = 2^{N + 1}$ (the three length-$N$
+pieces being pairwise disjoint) and
+$c_{L_2}(N) = (2^{N + 1} - 1) + 1 = 2^{N + 1}$. Separating
+$3^* \setminus \{\varepsilon\}$ from $\{0, 1\}^* \cup \{0, 2\}^*$ gives
+$o(L_2) = \omega^\omega \cdot 2 + \omega$. In $L_1$, setting
+$A = \{0, 1\}^* \cup \{0, 1\}^* \{2\} \cup \{2\} \{0, 1\}^*$, the downward-closed
+subset $\{0, 1\}^*$, the intermediate set $\{0, 1\}^* \{2\}$, and the remainder
+$\{2 v : v \in \{0, 1\}^+\}$ (containing $\{2 0 w : w \in \{0, 1\}^*\}$) each
+contribute $\omega^\omega$, yielding $o(A) = \omega^\omega \cdot 3$, and
+placing the incomparable singleton $3$ at the top yields
+$o(L_1) = \omega^\omega \cdot 3 + 1$.
+\end{proof}
+
+\section{Formalization Verification Map}\label{sec:lean}
+
+The Lean formalization in \texttt{Mathoverflow237188.lean} establishes every
+definition, algorithm, and theorem of Sections~\ref{sec:intro}--\ref{sec:growth}
+in the namespace \texttt{Mathoverflow237188} using the four imports
+\texttt{Mathlib.Computability.NFA}, \texttt{Partrec}, and
+\texttt{RegularExpressions} together with
+\texttt{Mathlib.SetTheory.Ordinal.Notation}, and relies solely on the standard
+axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+Below we record the principal public declarations together with their exact
+starting line numbers in \texttt{Mathoverflow237188.lean}:
+{\raggedright
+\begin{itemize}[leftmargin=1.8em]
+\item \emph{Section~\ref{subsec:hessenberg} (normal forms and Hessenberg sum):}
+\leandecl{encodeONote}{177}, \leandecl{encodeONote\lu injective}{181},
+\leandecl{ordCNFNormal}{432}, \leandecl{ordCNFToONote\lu repr\lu and\lu nf}{462},
+\leandecl{encodeOrdCNF}{486}, \leandecl{ordNAdd\lu comm}{552},
+\leandecl{ordNAdd\lu assoc}{577}.
+\item \emph{Section~\ref{subsec:thm1} (Higman's lemma and
+Theorem~\ref{thm:calc}):} \leandecl{higman\lu sublist}{835},
+\leandecl{subwordOrdinal\lu union\lu le}{1198},
+\leandecl{subwordOrdinal\lu attained}{1362},
+\leandecl{subwordOrdinal\lu eq\lu iSup\lu notAbove}{1518},
+\leandecl{subwordOrdinal\lu langAppend\lu le\lu omega0\lu opow}{1598},
+\leandecl{subwordOrdinal\lu above\lu eq}{1654}.
+\item \emph{Section~\ref{sec:scc} (letter-deletion rank, subset DP,
+Lemma~\ref{lem:robust-scc}, Theorem~\ref{thm:scc}):}
+\leandecl{sccRank\lu unfold}{2178}, \leandecl{sccRank\lu le\lu alpha\lu length}{2196},
+\leandecl{sccRankTable\lu eq}{2250}, \leandecl{exists\lu robust\lu scc\lu seq}{2460},
+\leandecl{subwordOrdinal\lu sccLang}{2703}, \leandecl{subwordOrdinal\lu univ}{2784}.
+\item \emph{Section~\ref{sec:chain} (chain independence, cycle
+\eqref{eq:four-cycle}, Theorem~\ref{thm:chain}):}
+\leandecl{chainIndepAt}{2932}, \leandecl{chainIndepAt\lu symm}{2947},
+\leandecl{chainIndepAt\lu lt\lu iff}{2955},
+\leandecl{chainGreedyExp\lu le\lu chainCliqueExp}{3483},
+\leandecl{chainForestExp\lu le\lu chainGreedyExp}{3966},
+\leandecl{subwordOrdinal\lu chainLang\lu le\lu forest}{4240},
+\leandecl{clique\lu le\lu subwordOrdinal\lu chainLang}{4545},
+\leandecl{subwordOrdinal\lu chainLang}{4879}, \leandecl{chainToWP}{4909},
+\leandecl{downClosure\lu chainLang}{4942}.
+\item \emph{Section~\ref{sec:peel} (word products, batch peeling, NFA/DFA
+condensation, Theorem~\ref{thm:peel}):} \leandecl{wpLang\lu directed}{4962},
+\leandecl{wpLang\lu prime}{4982}, \leandecl{wpSubset}{5005},
+\leandecl{wpSubset\lu iff}{5086}, \leandecl{peelClassesAux}{5126},
+\leandecl{peelClassesAux\lu spec}{5157},
+\leandecl{subwordOrdinal\lu merge\lu peel}{5330}, \leandecl{condenseNFA}{5452},
+\leandecl{computeNFAOrdinal}{5465}, \leandecl{subwordOrdinal\lu nfaLang\lu eq}{5654},
+\leandecl{computeDFAOrdinal}{5786},
+\leandecl{subwordOrdinal\lu dfaLanguage\lu eq}{5789}.
+\item \emph{Section~\ref{sec:primrec} (Main Theorem and typed transfers):}
+\leandecl{computeNFAOrdinalCode}{6454}, \leandecl{computeDFAOrdinalCode}{6456},
+\leandecl{primrec\lu computeNFAOrdinalCode}{6459},
+\leandecl{primrec\lu computeDFAOrdinalCode}{6461},
+\leandecl{computable\lu computeDFAOrdinalCode}{6467},
+\leandecl{mathoverflow\lu 237188}{6471},
+\leandecl{mathoverflow\lu 237188\lu nfa}{6479},
+\leandecl{mathoverflow\lu 237188\lu monoid}{6496},
+\leandecl{subwordOrdinal\lu mathlib\lu DFA}{6592},
+\leandecl{subwordOrdinal\lu mathlib\lu NFA}{6611},
+\leandecl{subwordOrdinal\lu mathlib\lu monoid}{6617},
+\leandecl{regexToMathlibNFA}{6651},
+\leandecl{subwordOrdinal\lu mathlib\lu regex}{6839}.
+\item \emph{Sections~\ref{sec:spectrum}--\ref{sec:avoid} (realizable spectrum
+and subword avoidance, Theorems~\ref{thm:spectrum}--\ref{thm:avoid}):}
+\leandecl{realizableSpectrum\lu eq}{7291},
+\leandecl{subwordOrdinal\lu avoiding\lu single}{7347},
+\leandecl{avoidingDFA}{7446}, \leandecl{dfaLanguage\lu avoidingDFA}{7511},
+\leandecl{subwordOrdinal\lu avoiding\lu finite}{7570}.
+\item \emph{Section~\ref{sec:growth} (word growth and downward-closed pairs,
+Theorem~\ref{thm:growth}):} \leandecl{comment1\lu equinumerous\lu gap}{7767},
+\leandecl{comment1\lu growth\lu near\lu full}{7806},
+\leandecl{comment1\lu full\lu growth\lu forces\lu top}{7844},
+\leandecl{comment1\lu polynomial\lu growth\lu bound}{8259},
+\leandecl{comment1\lu polynomial\lu growth\lu sharp}{8507},
+\leandecl{comment1\lu downward\lu closed\lu regular}{8563},
+\leandecl{comment1\lu downward\lu closed\lu subleading\lu pair}{8671},
+\leandecl{comment1\lu downward\lu closed\lu multiplier\lu pair}{8761}.
+\end{itemize}\par}
+
+\begin{thebibliography}{15}
+
+\bibitem{AP04}
+M.~Aschenbrenner and W.~Y. Pong, \emph{Orderings of monomial ideals}, Fund.
+  Math. \textbf{181} (2004), no.~1, 27--74,
+  \url{https://doi.org/10.4064/fm181-1-2}.
+
+\bibitem{BG08}
+A.~Blass and Y.~Gurevich, \emph{Program termination and well partial
+  orderings}, ACM Trans. Comput. Logic \textbf{9} (2008), no.~3, Art.~19,
+  1--26, \url{https://doi.org/10.1145/1352582.1352586}.
+
+\bibitem{CTB98}
+E.~A. Cichon and E.~Tahhan Bittar, \emph{Ordinal recursive bounds for Higman's
+  theorem}, Theoret. Comput. Sci. \textbf{201} (1998), no.~1--2, 63--84,
+  \url{https://doi.org/10.1016/S0304-3975(97)00009-1}.
+
+\bibitem{dJP77}
+D.~H.~J. de~Jongh and R.~Parikh, \emph{Well-partial orderings and hierarchies},
+  Nederl. Akad. Wetensch. Proc. Ser.~A \textbf{80} (1977), no.~3, 195--207,
+  \url{https://doi.org/10.1016/1385-7258(77)90067-1}.
+
+\bibitem{FGL20}
+A.~Finkel and J.~Goubault-Larrecq, \emph{Forward analysis for WSTS, part~I:
+  completions}, Math. Structures Comput. Sci. \textbf{30} (2020), no.~7,
+  752--832, \url{https://doi.org/10.1017/S0960129520000195}.
+
+\bibitem{GHL23}
+J.~Goubault-Larrecq, S.~Halfon, and A.~Lopez, \emph{Infinitary Noetherian
+  constructions~II. Transfinite words and the regular subword topology},
+  Colloq. Math. \textbf{173} (2023), no.~2, 227--250,
+  \url{https://doi.org/10.4064/cm8793-3-2023}.
+
+\bibitem{GLL21}
+J.~Goubault-Larrecq and B.~Laboureix, \emph{Statures and sobrification ranks of
+  Noetherian spaces}, preprint (2021), arXiv:2112.06828,
+  \url{https://arxiv.org/abs/2112.06828}.
+
+\bibitem{Gro16}
+Gro-Tsen, \emph{Computing the ordinal of a rational language
+  well-partially-ordered by the subword relation}, MathOverflow question~237188
+  (2016), \url{https://mathoverflow.net/questions/237188}.
+
+\bibitem{Hai69}
+L.~H. Haines, \emph{On free monoids partially ordered by embedding}, J.~Combin.
+  Theory \textbf{6} (1969), no.~1, 94--98,
+  \url{https://doi.org/10.1016/S0021-9800(69)80111-0}.
+
+\bibitem{HSZ17}
+S.~Halfon, Ph.~Schnoebelen, and G.~Zetzsche, \emph{Decidability, complexity,
+  and expressiveness of first-order logic over the subword ordering}, Proc.
+  32nd Annual ACM/IEEE Symposium on Logic in Computer Science (LICS 2017),
+  IEEE, 2017, 1--12, \url{https://doi.org/10.1109/LICS.2017.8005141}.
+
+\bibitem{Hig52}
+G.~Higman, \emph{Ordering by divisibility in abstract algebras}, Proc. London
+  Math. Soc.~(3) \textbf{2} (1952), no.~1, 326--336,
+  \url{https://doi.org/10.1112/plms/s3-2.1.326}.
+
+\bibitem{KP92}
+M.~Kabil and M.~Pouzet, \emph{Une extension d'un th\'eor\`eme de P.~Jullien sur
+  les \^ages de mots}, RAIRO Theor. Inform. Appl. \textbf{26} (1992), no.~5,
+  449--482, \url{https://doi.org/10.1051/ita/1992260504491}.
+
+\bibitem{KS19}
+P.~Karandikar and Ph.~Schnoebelen, \emph{The height of piecewise-testable
+  languages and the complexity of the logic of subwords}, Log. Methods Comput.
+  Sci. \textbf{15} (2019), no.~2, 6:1--6:30,
+  \url{https://doi.org/10.23638/LMCS-15(2:6)2019}.
+
+\bibitem{KT90}
+I.~K\v{r}\'i\v{z} and R.~Thomas, \emph{Ordinal types in Ramsey theory and
+  well-partial-ordering theory}, in \emph{Mathematics of Ramsey Theory}
+  (J.~Ne\v{s}et\v{r}il and V.~R\"odl, eds.), Algorithms and Combinatorics,
+  vol.~5, Springer, Berlin, 1990, 57--95,
+  \url{https://doi.org/10.1007/978-3-642-72905-8_7}.
+
+\bibitem{Sim75}
+I.~Simon, \emph{Piecewise testable events}, in \emph{Automata Theory and Formal
+  Languages} (2nd GI Conf., Kaiserslautern, 1975), Lecture Notes in Computer
+  Science, vol.~33, Springer, Berlin, 1975, 214--222,
+  \url{https://doi.org/10.1007/3-540-07407-4_23}.
+
+\end{thebibliography}
+
+\end{document}
