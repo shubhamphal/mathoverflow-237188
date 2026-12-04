@@ -1444,7 +1444,7 @@ theorem subwordOrdinal_attained {α : Type} [Finite α] (L : Set (List α)) :
           Nat.strongRecOn k (fun k ik a => ((wK k).wf.apply a).rec fun a _ ia =>
            ⟨_, fun ⟨m, b⟩ h => h.elim (fun l => ik m l b) fun ⟨e, h⟩ => by
             cases e; exact ia b h⟩) a⟩
-         have : IsWellOrder (Σ k, Ak k) sR := { irrefl := fun ⟨k, a⟩ h => h.elim (Nat.lt_irrefl k) fun ⟨e, h⟩ => by cases e; have := wK k; exact irrefl a h, wf := hwf_sR }; obtain ⟨r, hw, he, tR⟩ := mH sR
+         have : IsWellOrder (Σ k, Ak k) sR := { wf := hwf_sR }; obtain ⟨r, hw, he, tR⟩ := mH sR
           (fun p => ⟨p.2.1, dS ((Us p.1).2.1 p.2.2.1)⟩) fun ⟨m, a⟩ ⟨k, b⟩ h hs =>
            h.elim (fun l => a.2.2 ((h8 m k l b.1 b.2.1).trans hs)) fun ⟨e, h⟩ => by
             cases e; exact asymm h ((sP m).1 b a hs fun q => irrefl _ (q ▸ h))
@@ -2406,7 +2406,7 @@ private theorem qS {B : Type} [LinearOrder B] [IsWellOrder B (· < ·)] :
    (fW K).induction (C := fun f => Acc tD ⟨K, f⟩) f fun f iF =>
     Acc.intro _ fun ⟨K', g⟩ h => h.elim (fun l => iK K' l g) fun ⟨e, r⟩ =>
       by cases e; exact iF g r⟩
- exact { irrefl := fun ⟨K, f⟩ h => h.elim (Nat.lt_irrefl K) fun ⟨e, j, hj, _⟩ => by cases e; exact lt_irrefl _ hj, wf := hwf_tD }
+ exact { wf := hwf_tD }
 private theorem uN (d : ℕ) :
     @type (Σ K : ℕ, Fin K → (ω ^ (ω ^ (d : Ordinal.{0}))).ToType)
       tD qS ≥ ω ^ (ω ^ ((d + 1 : ℕ) : Ordinal.{0})) := by
