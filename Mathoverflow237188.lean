@@ -563,7 +563,7 @@ theorem ordNAdd_comm (a b : Ordinal.{0}) : ordNAdd a b = ordNAdd b a := by
  exact h (a, b)
 private abbrev oP := @ordNAdd_comm
 private theorem kK (a : Ordinal.{0}) : ordNAdd a 0 = a := by
- refine Ordinal.lt_wf.induction (C := fun x => ordNAdd x 0 = x) a fun x ih => ?_
+ refine Ordinal.lt_wf.induction (motive := fun x => ordNAdd x 0 = x) a fun x ih => ?_
  apply aS
  · rw [kU]
    refine ⟨fun x' hx => by
@@ -575,11 +575,11 @@ private theorem kG (a : Ordinal.{0}) : ordNAdd 0 a = a := by
  rw [oP, kK]
 
 theorem ordNAdd_assoc (a b c : Ordinal) : ordNAdd (ordNAdd a b) c = ordNAdd a (ordNAdd b c) := by
- revert b c; refine Ordinal.lt_wf.induction (C :=
+ revert b c; refine Ordinal.lt_wf.induction (motive :=
    fun a => ∀ b c, ordNAdd (ordNAdd a b) c = ordNAdd a (ordNAdd b c)) a fun a ia b =>
-    Ordinal.lt_wf.induction (C :=
+    Ordinal.lt_wf.induction (motive :=
      fun b => ∀ c, ordNAdd (ordNAdd a b) c = ordNAdd a (ordNAdd b c)) b fun b ib c =>
-      Ordinal.lt_wf.induction (C :=
+      Ordinal.lt_wf.induction (motive :=
        fun c => ordNAdd (ordNAdd a b) c = ordNAdd a (ordNAdd b c)) c fun c ic => aS
   (kU.mpr ⟨fun u hu => fB fun h => not_le_of_gt hu (kU.mpr
    ⟨fun a' l => fB fun g => bJ (h.trans (mA g c)) (ia a' l b c ▸ gQ l _),
@@ -599,7 +599,7 @@ private theorem zW {A B} {f g : B → A → B} {xs : List A} (b : B)
 private theorem uQ {a1 a2 b1 b2 : Ordinal.{0}} (h1 : a1 ≤ a2) (h2 : b1 ≤ b2) :
     ordNAdd a1 b1 ≤ ordNAdd a2 b2 := (mA h1 b1).trans (gU a2 h2)
 private theorem uT (a b : Ordinal.{0}) : a + b ≤ ordNAdd a b := by
- refine Ordinal.lt_wf.induction (C := fun y => a + y ≤ ordNAdd a y) b fun y ih => ?_
+ refine Ordinal.lt_wf.induction (motive := fun y => a + y ≤ ordNAdd a y) b fun y ih => ?_
  by_contra h
  have lT : ordNAdd a y < a + y := not_le.mp h
  rcases lt_or_ge (ordNAdd a y) a with ha | ha
@@ -611,7 +611,7 @@ private theorem uT (a b : Ordinal.{0}) : a + b ≤ ordNAdd a b := by
 private theorem tX (g : Ordinal) :
     (∀ a b : Ordinal, a < ω ^ g → b < ω ^ g → ordNAdd a b < ω ^ g) ∧
     (∀ a b : Ordinal, b < ω ^ g → ordNAdd (ω ^ g + a) b = ω ^ g + ordNAdd a b) :=
-  Ordinal.lt_wf.induction (C := fun g =>
+  Ordinal.lt_wf.induction (motive := fun g =>
     (∀ a b : Ordinal, a < ω ^ g → b < ω ^ g → ordNAdd a b < ω ^ g) ∧
     (∀ a b : Ordinal, b < ω ^ g → ordNAdd (ω ^ g + a) b = ω ^ g + ordNAdd a b)) g fun g ihg => by
     have lT {a b} (ha : a < ω ^ g) (hb : b < ω ^ g) : ordNAdd a b < ω ^ g := by
@@ -1034,7 +1034,7 @@ private theorem mH {A : Type} [Finite A] {L : Set (List A)}
     ∃ (r : L → L → Prop) (hw : IsWellOrder L r),
       (∀ u v : L, u.1 <+ v.1 → u ≠ v → r u v) ∧ type s ≤ @type L r hw := by
  classical
- have wF : WellFounded s := IsWellFounded.wf
+ have wF : WellFounded s := (inferInstance : IsWellOrder b s).wf
  let rk (u : L) : Option b :=
   if h : ∃ x, u.1 <+ (f x).1 then some (wF.min { x | u.1 <+ (f x).1 } h) else none
  let ltO : Option b → Option b → Prop
@@ -1254,7 +1254,7 @@ private theorem wA {A : Type} [Finite A] (L : Set (List A))
 private theorem yH (o : Ordinal.{0}) : o ≠ 0 →
     ∃ a0 g : Ordinal.{0}, o = a0 + ω ^ g ∧ (a0 = 0 ∨ ω ^ g ≤ a0) ∧ ∀ b < ω ^ g, ordNAdd a0 b = a0 +
       b :=
-  Ordinal.lt_wf.induction (C := fun o => o ≠ 0 → ∃ a0 g : Ordinal.{0}, o = a0 + ω ^ g ∧
+  Ordinal.lt_wf.induction (motive := fun o => o ≠ 0 → ∃ a0 g : Ordinal.{0}, o = a0 + ω ^ g ∧
     (a0 = 0 ∨ ω ^ g ≤ a0) ∧ ∀ b < ω ^ g, ordNAdd a0 b = a0 + b) o fun x ih hx => by
     let g0 := log ω x; let r := x % ω ^ g0; have hz := lV g0 lC
     have h0 : x = ω ^ g0 * (x / ω ^ g0) + r := (Ordinal.div_add_mod x _).symm
@@ -1365,7 +1365,7 @@ theorem subwordOrdinal_attained {α : Type} [Finite α] (L : Set (List α)) :
  have hG : ∀ o (S : Set (List α)), subwordOrdinal S = o →
   ∃ (r : S → S → Prop) (hw : IsWellOrder S r),
    (∀ u v : S, u.1 <+ v.1 → u ≠ v → r u v) ∧ @type S r hw = o := fun o =>
-  Ordinal.lt_wf.induction (C := fun o => ∀ (S : Set (List α)), subwordOrdinal S = o →
+  Ordinal.lt_wf.induction (motive := fun o => ∀ (S : Set (List α)), subwordOrdinal S = o →
    ∃ (r : S → S → Prop) (hw : IsWellOrder S r),
     (∀ u v : S, u.1 <+ v.1 → u ≠ v → r u v) ∧ @type S r hw = o) o fun o ih S hS => by
    suffices ∃ (r : S → S → Prop) (hw : IsWellOrder S r),
@@ -1440,11 +1440,11 @@ theorem subwordOrdinal_attained {α : Type} [Finite α] (L : Set (List α)) :
           · cases ek2; exact Or.inl h₁
           · cases ek1; exact Or.inl h₂
           · cases ek1; cases ek2; have := wK k1; exact Or.inr ⟨rfl, IsTrans.trans _ _ _ h₁ h₂⟩⟩
-         have : IsWellFounded (Σ k, Ak k) sR := ⟨⟨fun ⟨k, a⟩ =>
+         have hwf_sR : WellFounded sR := ⟨fun ⟨k, a⟩ =>
           Nat.strongRecOn k (fun k ik a => ((wK k).wf.apply a).rec fun a _ ia =>
            ⟨_, fun ⟨m, b⟩ h => h.elim (fun l => ik m l b) fun ⟨e, h⟩ => by
-            cases e; exact ia b h⟩) a⟩⟩
-         have : IsWellOrder (Σ k, Ak k) sR := {}; obtain ⟨r, hw, he, tR⟩ := mH sR
+            cases e; exact ia b h⟩) a⟩
+         have : IsWellOrder (Σ k, Ak k) sR := { irrefl := fun ⟨k, a⟩ h => h.elim (Nat.lt_irrefl k) fun ⟨e, h⟩ => by cases e; have := wK k; exact irrefl a h, wf := hwf_sR }; obtain ⟨r, hw, he, tR⟩ := mH sR
           (fun p => ⟨p.2.1, dS ((Us p.1).2.1 p.2.2.1)⟩) fun ⟨m, a⟩ ⟨k, b⟩ h hs =>
            h.elim (fun l => a.2.2 ((h8 m k l b.1 b.2.1).trans hs)) fun ⟨e, h⟩ => by
             cases e; exact asymm h ((sP m).1 b a hs fun q => irrefl _ (q ▸ h))
@@ -1602,7 +1602,7 @@ theorem subwordOrdinal_langAppend_le_omega0_opow {α : Type} [Finite α]
  suffices hm : ∀ s a b, ordNAdd a b = s → ∀ L1 L2 : Set (List α),
   subwordOrdinal L1 ≤ ω ^ a → subwordOrdinal L2 ≤ ω ^ b → subwordOrdinal (oX L1 L2) ≤ ω ^ s from
   hm _ a b rfl L1 L2 h1 h2
- intro s; refine Ordinal.lt_wf.induction (C :=
+ intro s; refine Ordinal.lt_wf.induction (motive :=
    fun s =>
     ∀ a b, ordNAdd a b = s → ∀ L1 L2 : Set (List α),
      subwordOrdinal L1 ≤ ω ^ a → subwordOrdinal L2 ≤ ω ^ b →
@@ -2365,9 +2365,9 @@ private theorem qS {B : Type} [LinearOrder B] [IsWellOrder B (· < ·)] :
   rcases fU K1 K2 with h | rfl | h; · cases h1 (Or.inl h)
   · refine aH (Sigma.mk K1) (funext fun i => by_contra fun hn => ?_)
     have hex : ∃ j, f j ≠ g j := ⟨i, hn⟩
-    let m := (IsWellFounded.wf (r := ((· < ·) : Fin K1 → _ → Prop))).min _ hex
-    have hm k (hk : k < m) : f k = g k := by_contra fun h => IsWellFounded.wf.not_lt_min _ h hk
-    exact (lt_or_gt_of_ne (IsWellFounded.wf.min_mem _ hex)).elim
+    let wfin : WellFounded ((· < ·) : Fin K1 → Fin K1 → Prop) := wellFounded_lt; let m := wfin.min _ hex
+    have hm k (hk : k < m) : f k = g k := by_contra fun h => wfin.not_lt_min _ h hk
+    exact (lt_or_gt_of_ne (wfin.min_mem _ hex)).elim
      (fun h => h1 (Or.inr ⟨rfl, m, h, hm⟩)) fun h => h2 (Or.inr ⟨rfl, m, h, fun k l =>
        (hm k l).symm⟩)
   · cases h2 (Or.inl h)⟩
@@ -2396,17 +2396,17 @@ private theorem qS {B : Type} [LinearOrder B] [IsWellOrder B (· < ·)] :
        j hl hm
     suffices ha : ∀ b0 (g : Fin (K + 1) → B), g 0 = b0 → Acc (lx (K + 1)) g from ⟨fun f =>
       ha _ f rfl⟩
-    exact fun b0 => (IsWellFounded.wf (r := ((· < ·) : B → B → Prop))).induction
+    exact fun b0 => (inferInstance : IsWellOrder B (· < ·)).wf.induction
      (C := fun b0 => ∀ g : Fin (K + 1) → B, g 0 = b0 → Acc (lx (K + 1)) g) b0 fun b0 ib g e =>
      (show g = Fin.cons b0 (Fin.tail g) from funext (Fin.cases e fun _ => rfl)) ▸ hd b0 _ fun h l =>
        ib _ l h rfl
- have : IsWellFounded (Σ K : ℕ, Fin K → B) tD := ⟨⟨fun ⟨K, f⟩ => by
+ have hwf_tD : WellFounded (tD (B := B)) := ⟨fun ⟨K, f⟩ => by
   revert f; exact Nat.strongRecOn (motive :=
     fun K => ∀ f : Fin K → B, Acc tD ⟨K, f⟩) K fun K iK f =>
    (fW K).induction (C := fun f => Acc tD ⟨K, f⟩) f fun f iF =>
     Acc.intro _ fun ⟨K', g⟩ h => h.elim (fun l => iK K' l g) fun ⟨e, r⟩ =>
-      by cases e; exact iF g r⟩⟩
- exact {}
+      by cases e; exact iF g r⟩
+ exact { irrefl := fun ⟨K, f⟩ h => h.elim (Nat.lt_irrefl K) fun ⟨e, j, hj, _⟩ => by cases e; exact lt_irrefl _ hj, wf := hwf_tD }
 private theorem uN (d : ℕ) :
     @type (Σ K : ℕ, Fin K → (ω ^ (ω ^ (d : Ordinal.{0}))).ToType)
       tD qS ≥ ω ^ (ω ^ ((d + 1 : ℕ) : Ordinal.{0})) := by
@@ -6161,7 +6161,7 @@ private theorem eJ8 : Pr (fun x : ℕ × TL × List ℕ × Chain =>
    fun ⟨⟨n, tr, row, P⟩, kp, r⟩ => by
     dsimp only [greedyRankPass]; congr 1; funext acc i; cases P[i]? with
     | none => rfl | some A =>
-      dsimp only; congr 1; congr 1; apply Bool.eq_iff_iff.mpr; simp [beq_eq]
+      dsimp only; congr 1
  have hJ : Pr (fun x : ℕ × TL × List ℕ × Chain =>
   let rk : CA → ℕ := fun | inl _ => 0 | inr (_, p, _) => (x.2.2.1[p]?).getD 0
   ((List.range x.1).reverse.map Nat.succ).foldl
@@ -6236,7 +6236,7 @@ private theorem eE7 : Primrec₂ wpSubset := by
     · have hi := iC hp
       rw [hf (k + 1) i j (Or.inl (getElem?_eq_none hi)), drop_eq_nil_of_le hi, wpSubsetAux]
       exact aU.mpr hi
- simpa [wpSubset] using go (P.length + Q.length) 0 0 (by omega)
+ simpa [wpSubset, it, st] using go (P.length + Q.length) 0 0 (by omega)
 private theorem eK9 : Primrec₂ wpEquiv := pAnd.comp eE7 (eE7.comp p2 p1)
 private theorem eJ3 : Pr (fun x : List IC × IC =>
     insertIdealClass x.2.1 x.2.2 x.1) := by
@@ -7024,11 +7024,11 @@ private theorem tY {n : ℕ} {S : List (Fin n)} (nD : S.Nodup) (nE : S ≠ []) :
  have h1 := subwordOrdinal_wordsOver hnd' (by simpa using nE); rw [length_map] at h1
  have bD : ∀ w ∈ wordsOver (S.map Fin.val), ∀ a ∈ w, a < n := fun _ hw _ ha => by
   obtain ⟨x, _, rfl⟩ := aF.mp (hw _ ha); exact x.2
- rw [← h1, oG (n := n) bD]; exact kV (Equiv.setCongr (by
-  ext w; change (∀ a ∈ w, a ∈ S) ↔ w.map Fin.val ∈ wordsOver (S.map Fin.val)
-  refine ⟨fun h _ hm => ?_, fun h a ha => ?_⟩
-  · obtain ⟨a, ha, rfl⟩ := aF.mp hm; exact cU (h a ha)
-  · obtain ⟨x, hx, e⟩ := aF.mp (h a.1 (cU ha)); exact Fin.ext e ▸ hx)) fun _ _ => Iff.rfl
+ rw [← h1, oG (n := n) bD]; exact kV ⟨fun ⟨w, hw⟩ => ⟨w, by
+  change w.map Fin.val ∈ wordsOver (S.map Fin.val); intro _ hm
+  obtain ⟨a, ha, rfl⟩ := aF.mp hm; exact cU (hw a ha)⟩, fun ⟨w, hw⟩ => ⟨w, fun a ha => by
+  obtain ⟨x, hx, e⟩ := aF.mp (hw a.1 (cU ha)); exact Fin.ext e ▸ hx⟩, fun _ => rfl, fun _ => rfl⟩
+  fun _ _ => Iff.rfl
 private theorem tP {α : Type} [Finite α] (A : Set (List α)) (t : List α) :
     subwordOrdinal { w | ∃ u ∈ A, u ++ t = w } = subwordOrdinal A :=
   let B : Set (List α) := { w | ∃ u ∈ A, u ++ t = w }
@@ -7093,7 +7093,7 @@ private theorem xN : ∀ {c : OrdCNF} {t : EP × ℕ},
     fun hm => let p := xN hn.2.2.1 hm; ⟨p.1, p.2.trans le_add_self⟩
 private theorem eA2 (k : ℕ) : ∀ G < ω ^ (ω ^ (k : Ordinal.{0})),
     ∃ c : OrdCNF, ordCNFNormal c ∧ (∀ t ∈ c, ∀ p ∈ t.1, p.1 < k) ∧ evalOrdCNF c = G := fun G =>
-  Ordinal.lt_wf.induction G (C := fun G => G < ω ^ (ω ^ (k : Ordinal.{0})) →
+  Ordinal.lt_wf.induction G (motive := fun G => G < ω ^ (ω ^ (k : Ordinal.{0})) →
     ∃ c : OrdCNF, ordCNFNormal c ∧ (∀ t ∈ c, ∀ p ∈ t.1, p.1 < k) ∧ evalOrdCNF c = G)
     fun G ih hγ => by
     by_cases h0 : G = 0
